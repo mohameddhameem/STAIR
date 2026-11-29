@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.8 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.8.1 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -36,7 +36,7 @@
 #     differentiated through the stage probabilities. Replaces GRPO A1 (group-mean baseline over G sampled trajectories),
 #     which pushed Router 1 to S-at-call-1 on every instance: the mean over 2n+1 paths of unequal shape sits below
 #     S-at-call-1 almost everywhere, so S got positive advantage even where W-to-the-end is best (diagnosed 29 Nov:
-#     oracle-over-paths 0.557 vs run 0.421 on val; P(W) never crossed 0.5). Recipe name: exact expected-reward (replay tree).
+#     oracle-over-paths 0.557 vs run 0.421 on val; P(W) never crossed 0.5). Recipe name: All-Paths (Reward) — maximise the expected reward over all paths.
 #   * DECISION RULE: greedy argmax at every stage (K = 1), as Training 6. --theta-h is reserved (not used in v0.1).
 #   * PROMPTS: Router 1 / Router 2 system and user messages as on master-deck slide 51 (28 Nov). The two sentences
 #     kept verbatim from the Training 5/6 prompt are asserted. Reply cut REPLY_CUT = 600 (registered rule).
@@ -60,7 +60,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.8 2026-11-29 (EXACT expected-reward objective over enumerated paths replaces GRPO sampling — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.8.1 2026-11-29 (recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -434,7 +434,7 @@ def main():
         eval_every, max_steps = 2, 6
     else:
         eval_every, max_steps = EVAL_EVERY, None
-    print(f"{VERSION}  price={a.price}  cap_decision={cap_decision}  objective=exact-expected-reward  train={len(rows['train'])}  "
+    print(f"{VERSION}  price={a.price}  cap_decision={cap_decision}  recipe=All-Paths(Reward)  train={len(rows['train'])}  "
           f"val={len(rows['val'])}  epochs={a.epochs}", flush=True)
 
     tok = AutoTokenizer.from_pretrained(MODEL)
@@ -542,7 +542,7 @@ def main():
         random.shuffle(order); opt.zero_grad()
         for k, r in enumerate(order):
             lps = stage_lps(r)                                    # one forward per stage, with grad
-            # v0.8 — EXACT EXPECTED REWARD over the instance's enumerated paths (no sampling, no baseline):
+            # All-Paths (Reward) — maximise the EXPECTED REWARD over every path of the instance (no sampling, no baseline):
             #   J(r) = sum_paths  prod_{(i,c) in path} p_i(c)  *  R(path)      (<= 2n+1 paths, outcomes all stored)
             # Gradient flows through the stage probabilities exactly; the W-to-the-end path and S-at-call-1 are
             # weighed by their true rewards, not by a group-mean baseline over paths of unequal shape.
@@ -596,7 +596,7 @@ def main():
                 "lambda": LAMBDA, "lambda_t": LAMBDA_T, "Q_H": Q_H, "tau_gate": TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
                 "no_human": a.no_human, "unpriced": a.unpriced, "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
                 "decision_rule": "greedy argmax at every stage (K=1)", "routers": "two LoRA adapters on one base, both fresh",
-                "objective": "exact expected reward over the enumerated replay paths (v0.8): J = sum_paths prod p * R, plus entropy BETA; no sampling, no baseline, no warm-up",
+                "objective": "All-Paths (Reward): maximise the expected reward over all paths of the instance, J = sum_paths prod p * R (<= 2n+1 paths, outcomes stored), plus entropy BETA; no sampling, no baseline, no warm-up",
                 "reward": "Training 6 form (priced) / Training 5b form (--unpriced) / Training 1 form (--no-human) on the path outcome",
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
                             "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
