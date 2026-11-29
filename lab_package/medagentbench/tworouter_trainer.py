@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.6.1 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.7 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -55,7 +55,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.6.1 2026-11-29 (eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.7 2026-11-29 (--unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -293,8 +293,19 @@ def outcome(r, path):
     return r["qw"], r["cw"], "W"
 
 
+UNPRICED = False     # set by --unpriced (Training 5b counterpart): risk = lambda_t * tau on any failed AI action on the
+                     # tier; R'(H) = 1[both fail] - 1[strong succeeds] - lambda * x_w (outcome-dependent, no human cost)
+
+
 def reward(r, q, ai_cost, term, rho_for_grad=None):
     x = ai_cost / r["cs"]
+    if UNPRICED:                                                   # training5_trainer v1.3c, lines 133-166
+        if term == "H":
+            return (1.0 if r["both_fail"] else 0.0) - (1.0 if r["qs"] else 0.0) - LAMBDA * x
+        rp = q - LAMBDA * x - hinge(x)
+        if r["high"] and q == 0:
+            rp -= LAMBDA_T * r["tau"]
+        return rp
     if term == "H":
         return Q_H - LAMBDA * x - LAMBDA_T * 1.0
     rp = q - LAMBDA * x - hinge(x)
@@ -313,6 +324,9 @@ def main():
     ap.add_argument("--no-human", action="store_true", dest="no_human",
                     help="risk-free two-router run (Training 1 counterpart): no H anywhere, no priced failure term; "
                          "Router 2 always gets the below-gate message and two options")
+    ap.add_argument("--unpriced", action="store_true",
+                    help="Training 5b counterpart: W/S/H on the tier with the risk term lambda_t*tau and the outcome-dependent "
+                         "H reward; no human or failure prices (cost readout charges a hand-off at the strong model's cost, k=1)")
     ap.add_argument("--rho-cap", type=float, default=None, dest="rho_cap",
                     help="cap on rho_i in the TRAINING penalty only; evaluation keeps full rho_i. REGISTERED VALUE 15 (as Training 6b)")
     ap.add_argument("--G", type=int, default=8, help="trajectories per instance")
@@ -329,6 +343,8 @@ def main():
                     help="checks 1-2: hashes, stage table, pre-check totals, example messages; no GPU; writes nothing")
     a = ap.parse_args()
     cap_decision = not a.no_cap_decision
+    global UNPRICED; UNPRICED = a.unpriced
+    assert not (a.unpriced and a.no_human), "--unpriced and --no-human are different rungs of the ladder"
 
     inputs = {"script": os.path.abspath(__file__), "weak": WEAK, "strong": STRONG, "data": DATA, "table": TABLE,
               "tau": TAU, "prices": PRICES}
@@ -399,7 +415,8 @@ def main():
     from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
 
     if a.outdir is None:
-        a.outdir = f"/mnt/hdd/jonathan/runs/mab/tworouter_{'nohuman' if a.no_human else a.price}" + ("" if cap_decision else "_nocap") \
+        mode = "nohuman" if a.no_human else ("unpriced" if a.unpriced else a.price)
+        a.outdir = f"/mnt/hdd/jonathan/runs/mab/tworouter_{mode}" + ("" if cap_decision else "_nocap") \
                    + (f"_cap{a.rho_cap:g}" if a.rho_cap is not None else "")
     if a.smoke:
         a.outdir = a.outdir.rstrip("/") + "_smoke"
@@ -470,6 +487,7 @@ def main():
         model.eval()
         tot_r = tot_acc = tot_cost = 0.0; n = len(vrows)
         ai_acc = 0.0; esc_cost = sum(r["cw"] + r["cs"] for r in vrows)   # board convention: always-escalate = c_w + c_s
+        k1_extra = 0.0
         term_count = collections.Counter(); r1_S = r1_calls = 0
         pw = {1: [], 2: []}                     # mean P(W) per router: moves long before the greedy argmax flips
         hi = collections.Counter()
@@ -480,6 +498,7 @@ def main():
                 q, cost, term = outcome(r, path)
                 tot_r += reward(r, q, cost, term); tot_acc += q; tot_cost += cost
                 if term != "H": ai_acc += q
+                else: k1_extra += r["cs"]                                  # k=1 convention: a hand-off charged at the strong cost
                 term_count[term] += 1
                 r1_calls += sum(1 for si, _ in path if r["stages"][si]["router"] == 1)
                 r1_S += sum(1 for si, c in path if r["stages"][si]["router"] == 1 and c == "S")
@@ -494,6 +513,7 @@ def main():
                 "val_acc_ai_only": round(ai_acc / n, 4),
                 "val_mean_ai_cost": round(tot_cost / n, 1),
                 "val_cost_pct_always_escalate": round(100 * tot_cost / esc_cost, 1),
+                "val_cost_pct_handoffs_at_strong_cost": round(100 * (tot_cost + k1_extra) / esc_cost, 1),
                 "mean_pW_router1": (round(sum(pw[1]) / len(pw[1]), 4) if pw[1] else None),
                 "mean_pW_router2": (round(sum(pw[2]) / len(pw[2]), 4) if pw[2] else None),
                 "terminal": dict(term_count), "router1_calls": r1_calls, "router1_escalations": r1_S,
@@ -581,7 +601,7 @@ def main():
     manifest = {"stage": "tworouter", "version": VERSION, "inputs": inputs, "sha256": hashes,
                 "price_setting": a.price, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F,
                 "lambda": LAMBDA, "lambda_t": LAMBDA_T, "Q_H": Q_H, "tau_gate": TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
-                "no_human": a.no_human, "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
+                "no_human": a.no_human, "unpriced": a.unpriced, "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
                 "decision_rule": "greedy argmax at every stage (K=1)", "routers": "two LoRA adapters on one base, both fresh",
                 "reward": "Training 6 form on the trajectory outcome; credited to every sampled step; mean-baseline advantage; entropy BETA",
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
