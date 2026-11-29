@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.5.1 2026-11-28 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.6 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -55,7 +55,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.5.1 2026-11-28 (--audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.6 2026-11-29 (--no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -211,7 +211,7 @@ def load_prices(price_setting):
     return rho, C_H, C_F
 
 
-def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None):
+def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, no_human=False):
     """One row per instance with its stage list and everything the replay needs. Correctness and tau are consumed
     into the reward; neither appears in any router input (asserted: no 'completedCorrect' in any user message)."""
     from transformers import AutoTokenizer
@@ -232,7 +232,7 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None):
         task_text = d["instruction"] + (("\nContext: " + d["context"]) if d.get("context", "").strip() else "")
         cum = weak_costs_by_round(W[idx], tok)
         assert abs(cum[-1] - t["cw"]) < 0.006, f"{tid}: c_w,T {cum[-1]:.4f} != table c_w {t['cw']:.4f}"   # table stores round(cw, 2)
-        high = taus[tid] >= TAU_GATE
+        high = (taus[tid] >= TAU_GATE) and not no_human   # --no-human: Training 1's risk-free W/S everywhere (no H, no rho)
         task = tid.split("_")[0]
         stages = build_messages(task_text, steps, cap_decision)
         for s in stages:
@@ -310,6 +310,9 @@ def main():
     ap.add_argument("--price", choices=["lower", "central", "operating"], default="operating")
     ap.add_argument("--no-cap-decision", action="store_true", dest="no_cap_decision",
                     help="turn the amendment OFF: no Router 2 call when the weak episode ends without POST/FINISH")
+    ap.add_argument("--no-human", action="store_true", dest="no_human",
+                    help="risk-free two-router run (Training 1 counterpart): no H anywhere, no priced failure term; "
+                         "Router 2 always gets the below-gate message and two options")
     ap.add_argument("--rho-cap", type=float, default=None, dest="rho_cap",
                     help="cap on rho_i in the TRAINING penalty only; evaluation keeps full rho_i. REGISTERED VALUE 15 (as Training 6b)")
     ap.add_argument("--G", type=int, default=8, help="trajectories per instance")
@@ -333,7 +336,7 @@ def main():
     print("[tworouter hashes] " + json.dumps(hashes, indent=1), flush=True)
 
     rho, C_H, C_F = load_prices(a.price)
-    rows = build_rows(rho, C_H, C_F, cap_decision)
+    rows = build_rows(rho, C_H, C_F, cap_decision, no_human=a.no_human)
 
     if a.audit:
         import csv, datetime
@@ -396,7 +399,7 @@ def main():
     from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
 
     if a.outdir is None:
-        a.outdir = f"/mnt/hdd/jonathan/runs/mab/tworouter_{a.price}" + ("" if cap_decision else "_nocap") \
+        a.outdir = f"/mnt/hdd/jonathan/runs/mab/tworouter_{'nohuman' if a.no_human else a.price}" + ("" if cap_decision else "_nocap") \
                    + (f"_cap{a.rho_cap:g}" if a.rho_cap is not None else "")
     if a.smoke:
         a.outdir = a.outdir.rstrip("/") + "_smoke"
@@ -574,7 +577,7 @@ def main():
     manifest = {"stage": "tworouter", "version": VERSION, "inputs": inputs, "sha256": hashes,
                 "price_setting": a.price, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F,
                 "lambda": LAMBDA, "lambda_t": LAMBDA_T, "Q_H": Q_H, "tau_gate": TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
-                "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
+                "no_human": a.no_human, "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
                 "decision_rule": "greedy argmax at every stage (K=1)", "routers": "two LoRA adapters on one base, both fresh",
                 "reward": "Training 6 form on the trajectory outcome; credited to every sampled step; mean-baseline advantage; entropy BETA",
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
