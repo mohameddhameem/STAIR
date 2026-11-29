@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.7 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.8 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -32,6 +32,11 @@
 #   * WARM-UP (v0.5): during --explore-epochs each of the G draws is one trajectory chosen UNIFORMLY OVER THE INSTANCE'S
 #     DISTINCT TRAJECTORIES (stop at stage i with S/H, or W throughout; <= 2n+1). Per-stage uniform sampling would reach
 #     the decision stage of an 8-lookup episode with probability 2^-8 and never show the tier its H outcome.
+#   * OBJECTIVE (v0.8): J = sum over the instance's enumerated paths of prod(stage probabilities) x R(path), exact,
+#     differentiated through the stage probabilities. Replaces GRPO A1 (group-mean baseline over G sampled trajectories),
+#     which pushed Router 1 to S-at-call-1 on every instance: the mean over 2n+1 paths of unequal shape sits below
+#     S-at-call-1 almost everywhere, so S got positive advantage even where W-to-the-end is best (diagnosed 29 Nov:
+#     oracle-over-paths 0.557 vs run 0.421 on val; P(W) never crossed 0.5). Recipe name: exact expected-reward (replay tree).
 #   * DECISION RULE: greedy argmax at every stage (K = 1), as Training 6. --theta-h is reserved (not used in v0.1).
 #   * PROMPTS: Router 1 / Router 2 system and user messages as on master-deck slide 51 (28 Nov). The two sentences
 #     kept verbatim from the Training 5/6 prompt are asserted. Reply cut REPLY_CUT = 600 (registered rule).
@@ -55,7 +60,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.7 2026-11-29 (--unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.8 2026-11-29 (EXACT expected-reward objective over enumerated paths replaces GRPO sampling — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -329,10 +334,10 @@ def main():
                          "H reward; no human or failure prices (cost readout charges a hand-off at the strong model's cost, k=1)")
     ap.add_argument("--rho-cap", type=float, default=None, dest="rho_cap",
                     help="cap on rho_i in the TRAINING penalty only; evaluation keeps full rho_i. REGISTERED VALUE 15 (as Training 6b)")
-    ap.add_argument("--G", type=int, default=8, help="trajectories per instance")
+    ap.add_argument("--G", type=int, default=0, help="(unused since v0.8: the objective is exact over all paths)")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--explore-epochs", type=int, default=0, dest="explore_epochs",
-                    help="epochs during which every stage samples uniformly over its allowed actions")
+                    help="(unused since v0.8: no sampling, hence no warm-up)")
     ap.add_argument("--baseline", type=float, default=None, help="kill-criterion bar: always-escalate val mean-R'")
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--smoke", action="store_true")
@@ -426,10 +431,10 @@ def main():
     random.seed(a.seed); torch.manual_seed(a.seed)
     if a.smoke:
         rows["train"] = rows["train"][:20]; rows["val"] = rows["val"][:30]
-        a.G, eval_every, max_steps = 4, 2, 6
+        eval_every, max_steps = 2, 6
     else:
         eval_every, max_steps = EVAL_EVERY, None
-    print(f"{VERSION}  price={a.price}  cap_decision={cap_decision}  G={a.G}  train={len(rows['train'])}  "
+    print(f"{VERSION}  price={a.price}  cap_decision={cap_decision}  objective=exact-expected-reward  train={len(rows['train'])}  "
           f"val={len(rows['val'])}  epochs={a.epochs}", flush=True)
 
     tok = AutoTokenizer.from_pretrained(MODEL)
@@ -470,11 +475,6 @@ def main():
 
     def stage_lps(r):
         return [logprobs(s, r["high"]) for s in r["stages"]]
-
-    def all_paths(probs):
-        """v0.5 warm-up: uniform over the instance's distinct trajectories (see all_paths_n), so 'W at every lookup,
-        then H/S at the decision stage' is drawn as often as 'S at call 1' (per-stage uniform: 2^-8 on 8 lookups)."""
-        return all_paths_n([len(p) for p in probs])
 
     def greedy_path(r, lps):
         path = []
@@ -542,26 +542,19 @@ def main():
         random.shuffle(order); opt.zero_grad()
         for k, r in enumerate(order):
             lps = stage_lps(r)                                    # one forward per stage, with grad
-            probs = [lp.exp().detach().tolist() for lp in lps]
-            draws = []
-            for _ in range(a.G):                                  # G trajectories per instance
-                if ep < a.explore_epochs:
-                    path = random.choice(all_paths(probs))        # v0.5 warm-up: uniform over TRAJECTORIES (see all_paths)
-                else:
-                    path = []                                     # policy sampling: independent at every stage
-                    for si, p in enumerate(probs):
-                        c = random.choices(ACT[:len(p)], weights=p)[0]; path.append((si, c))
-                        if c != "W": break
+            # v0.8 — EXACT EXPECTED REWARD over the instance's enumerated paths (no sampling, no baseline):
+            #   J(r) = sum_paths  prod_{(i,c) in path} p_i(c)  *  R(path)      (<= 2n+1 paths, outcomes all stored)
+            # Gradient flows through the stage probabilities exactly; the W-to-the-end path and S-at-call-1 are
+            # weighed by their true rewards, not by a group-mean baseline over paths of unequal shape.
+            n_opts = [len(lp) for lp in lps]
+            J = 0.0
+            for path in all_paths_n(n_opts):
                 q, cost, term = outcome(r, path)
-                draws.append((path, reward(r, q, cost, term, rho_for_grad=a.rho_cap)))
-            rewards = [d[1] for d in draws]; mu = sum(rewards) / a.G
-            pg = 0.0
-            for (path, _), A in zip(draws, [x - mu for x in rewards]):   # A1: mean baseline, no /std
-                if A == 0.0: continue
-                for si, c in path:
-                    pg = pg + A * lps[si][ACT.index(c)]
+                R = reward(r, q, cost, term, rho_for_grad=a.rho_cap)
+                logpi = sum(lps[si][ACT.index(c)] for si, c in path)
+                J = J + torch.exp(logpi) * R
             ent = sum(-(lp.exp() * lp).sum() for lp in lps) / len(lps)
-            loss = (-(pg / a.G) - BETA * ent) / ACCUM
+            loss = (-J - BETA * ent) / ACCUM
             if not torch.isfinite(loss):
                 print(f"skipped non-finite loss (epoch {ep}, row {k})", flush=True); continue
             loss.backward()
@@ -603,12 +596,13 @@ def main():
                 "lambda": LAMBDA, "lambda_t": LAMBDA_T, "Q_H": Q_H, "tau_gate": TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
                 "no_human": a.no_human, "unpriced": a.unpriced, "cap_decision_amendment": cap_decision, "reply_cut": REPLY_CUT, "decision_cut": DECISION_CUT,
                 "decision_rule": "greedy argmax at every stage (K=1)", "routers": "two LoRA adapters on one base, both fresh",
-                "reward": "Training 6 form on the trajectory outcome; credited to every sampled step; mean-baseline advantage; entropy BETA",
+                "objective": "exact expected reward over the enumerated replay paths (v0.8): J = sum_paths prod p * R, plus entropy BETA; no sampling, no baseline, no warm-up",
+                "reward": "Training 6 form (priced) / Training 5b form (--unpriced) / Training 1 form (--no-human) on the path outcome",
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
                             "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
                 "base_model": MODEL, "lora_shape_from": LORA_SHAPE_FROM,
                 "lr": LR, "epochs": a.epochs, "explore_epochs": a.explore_epochs, "accum": ACCUM, "seed": a.seed,
-                "beta": BETA, "G": a.G, "smoke": a.smoke, "kill_baseline": a.baseline,
+                "beta": BETA, "smoke": a.smoke, "kill_baseline": a.baseline,
                 "final_fullval": final, "fresh_start_eval": ev0}
     json.dump(manifest, open(os.path.join(a.outdir, "manifest.json"), "w"), indent=2)
     print(json.dumps({"FINAL": True, **manifest}), flush=True)
