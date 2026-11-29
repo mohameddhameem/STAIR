@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_test_read.py — VERSION: v1.0 2026-11-29 (DRAFT for Jonathan's review; NOT yet run)
+# tworouter_test_read.py — VERSION: v1.1 2026-11-29 (DRAFT for Jonathan's review; NOT yet run)
 # The ONE declared held-out read for a two-router configuration (MedAgentBench, test split, 150 instances).
 #
 # What it does (pure lookups after the router forwards; no training, no sampling):
@@ -33,7 +33,7 @@
 import os, sys, json, argparse, hashlib, collections, math
 import torch
 
-VERSION = "tworouter_test_read v1.0 2026-11-29"
+VERSION = "tworouter_test_read v1.1 2026-11-29 (pDeliver key for Training 1 scores; --from-scores post-processing)"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer as T
 
@@ -54,6 +54,9 @@ def main():
                     help="one-router per-instance test scores (jsonl with tid and pW) for a paired comparison")
     ap.add_argument("--compare-theta", type=float, default=None, dest="compare_theta",
                     help="the one-router run's declared theta (deliver iff pW >= theta)")
+    ap.add_argument("--from-scores", action="store_true", dest="from_scores",
+                    help="post-processing only: rebuild tallies, paired test and manifest from <split>_read_scores.jsonl already on disk "
+                         "(no model forward; used 29 Nov after the comparison step crashed on a key name AFTER the read had completed)")
     a = ap.parse_args()
 
     man = json.load(open(os.path.join(a.rundir, "manifest.json")))
@@ -81,6 +84,12 @@ def main():
     rho, C_H, C_F = T.load_prices(price)
     rows = T.build_rows(rho, C_H, C_F, cap_decision, splits=(a.split,), no_human=no_human)[a.split]
     assert len(rows) == (150 if a.split == "test" else 60), len(rows)
+
+    if a.from_scores:
+        per = [json.loads(l) for l in open(os.path.join(a.rundir, f"{a.split}_read_scores.jsonl"))]
+        assert [p["tid"] for p in per] == [r["tid"] for r in rows], "scores file does not match the split"
+        print(f"[from-scores] {len(per)} per-instance decisions read from disk; no model forward", flush=True)
+        return finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard)
 
     from transformers import AutoTokenizer, AutoModelForCausalLM
     from peft import PeftModel
@@ -131,6 +140,10 @@ def main():
     with open(os.path.join(a.rundir, f"{a.split}_read_stage_scores.jsonl"), "w") as f:
         for p in stage_lines: f.write(json.dumps(p) + "\n")
 
+    return finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard)
+
+
+def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
     # ---- tallies (board conventions) --------------------------------------------------------------------------
     n = len(per)
     esc_cost = sum(r["cw"] + r["cs"] for r in rows)                      # always-escalate, board convention
@@ -185,7 +198,7 @@ def main():
         one = {json.loads(l)["tid"]: json.loads(l) for l in open(a.compare_scores)}
         b = c = 0; dcost = []
         for p, r in zip(per, rows):
-            o = one[p["tid"]]; deliver = o["pW"] >= a.compare_theta
+            o = one[p["tid"]]; deliver = o.get("pDeliver", o.get("pW")) >= a.compare_theta   # Training 1 stores pDeliver
             q1 = r["qw"] if deliver else r["qs"]; c1 = r["cw"] if deliver else r["cw"] + r["cs"]
             if p["q"] == 1 and q1 == 0: b += 1
             if p["q"] == 0 and q1 == 1: c += 1
