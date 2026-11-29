@@ -212,8 +212,10 @@ def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
         print(json.dumps({"PAIRED_VS_ONE_ROUTER": cmp}, indent=1), flush=True)
 
     manifest = {"version": VERSION, "rundir": a.rundir, "run_version": man["version"], "run_sha256": man["sha256"],
-                "inputs": inputs, "sha256": hashes, "mode": {"no_human": no_human, "unpriced": unpriced, "price": price,
-                "cap_decision": cap_decision}, "decision_rule": "greedy argmax at every stage (K=1)",
+                "inputs": inputs, "sha256": hashes,
+                "mode": {"no_human": bool(man.get("no_human", False)), "unpriced": bool(man.get("unpriced", False)),
+                         "price": man.get("price_setting", "operating"), "cap_decision": bool(man.get("cap_decision_amendment", True))},
+                "from_scores": bool(a.from_scores), "decision_rule": "greedy argmax at every stage (K=1)",
                 "result": result, "paired_vs_one_router": cmp}
     json.dump(manifest, open(guard, "w"), indent=2)
     print(json.dumps({"TEST_READ": True, "manifest": guard}), flush=True)
