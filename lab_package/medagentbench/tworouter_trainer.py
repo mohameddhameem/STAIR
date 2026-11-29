@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.6 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.6.1 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -55,7 +55,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.6 2026-11-29 (--no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.6.1 2026-11-29 (eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -469,6 +469,7 @@ def main():
     def evaluate(vrows):
         model.eval()
         tot_r = tot_acc = tot_cost = 0.0; n = len(vrows)
+        ai_acc = 0.0; esc_cost = sum(r["cw"] + r["cs"] for r in vrows)   # board convention: always-escalate = c_w + c_s
         term_count = collections.Counter(); r1_S = r1_calls = 0
         pw = {1: [], 2: []}                     # mean P(W) per router: moves long before the greedy argmax flips
         hi = collections.Counter()
@@ -478,6 +479,7 @@ def main():
                 for st, lp in zip(r["stages"], lps): pw[st["router"]].append(float(lp[0].exp()))
                 q, cost, term = outcome(r, path)
                 tot_r += reward(r, q, cost, term); tot_acc += q; tot_cost += cost
+                if term != "H": ai_acc += q
                 term_count[term] += 1
                 r1_calls += sum(1 for si, _ in path if r["stages"][si]["router"] == 1)
                 r1_S += sum(1 for si, c in path if r["stages"][si]["router"] == 1 and c == "S")
@@ -489,7 +491,9 @@ def main():
         model.train()
         H = hi["H"]
         return {"val_meanR_delivered": round(tot_r / n, 4), "val_acc": round(tot_acc / n, 4),
+                "val_acc_ai_only": round(ai_acc / n, 4),
                 "val_mean_ai_cost": round(tot_cost / n, 1),
+                "val_cost_pct_always_escalate": round(100 * tot_cost / esc_cost, 1),
                 "mean_pW_router1": (round(sum(pw[1]) / len(pw[1]), 4) if pw[1] else None),
                 "mean_pW_router2": (round(sum(pw[2]) / len(pw[2]), 4) if pw[2] else None),
                 "terminal": dict(term_count), "router1_calls": r1_calls, "router1_escalations": r1_S,
