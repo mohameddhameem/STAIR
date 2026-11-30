@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_test_read.py — VERSION: v1.1 2026-11-29 (DRAFT for Jonathan's review; NOT yet run)
+# tworouter_test_read.py — VERSION: v1.2 2026-11-30 (DRAFT for Jonathan's review; NOT yet run)
 # The ONE declared held-out read for a two-router configuration (MedAgentBench, test split, 150 instances).
 #
 # What it does (pure lookups after the router forwards; no training, no sampling):
@@ -33,7 +33,7 @@
 import os, sys, json, argparse, hashlib, collections, math
 import torch
 
-VERSION = "tworouter_test_read v1.1 2026-11-29 (pDeliver key for Training 1 scores; --from-scores post-processing)"
+VERSION = "tworouter_test_read v1.2 2026-11-30 (three-way one-router comparison with reconstruction check; --from-scores)"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer as T
 
@@ -53,7 +53,11 @@ def main():
     ap.add_argument("--compare-scores", default=None, dest="compare_scores",
                     help="one-router per-instance test scores (jsonl with tid and pW) for a paired comparison")
     ap.add_argument("--compare-theta", type=float, default=None, dest="compare_theta",
-                    help="the one-router run's declared theta (deliver iff pW >= theta)")
+                    help="two-way one-router run (Training 1): deliver iff pDeliver >= theta")
+    ap.add_argument("--compare-theta-h", type=float, default=None, dest="compare_theta_h",
+                    help="three-way one-router run (Training 5/6): H iff pHuman >= theta_h (tier only); else deliver iff pDeliver >= pEscalate")
+    ap.add_argument("--compare-expect", default=None, dest="compare_expect",
+                    help="'acc,handoffs' the one-router read reported (e.g. 76.00,27): the reconstruction must reproduce them or the comparison is withheld")
     ap.add_argument("--from-scores", action="store_true", dest="from_scores",
                     help="post-processing only: rebuild tallies, paired test and manifest from <split>_read_scores.jsonl already on disk "
                          "(no model forward; used 29 Nov after the comparison step crashed on a key name AFTER the read had completed)")
@@ -194,19 +198,30 @@ def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
     # ---- paired comparison against a one-router read (same 150 instances) --------------------------------------
     cmp = None
     if a.compare_scores:
-        assert a.compare_theta is not None, "--compare-theta required with --compare-scores"
+        assert (a.compare_theta is not None) != (a.compare_theta_h is not None), "give --compare-theta (two-way) or --compare-theta-h (three-way)"
         one = {json.loads(l)["tid"]: json.loads(l) for l in open(a.compare_scores)}
-        b = c = 0; dcost = []
+        b = c = 0; dcost = []; one_acc = 0; one_h = 0
         for p, r in zip(per, rows):
-            o = one[p["tid"]]; deliver = o.get("pDeliver", o.get("pW")) >= a.compare_theta   # Training 1 stores pDeliver
-            q1 = r["qw"] if deliver else r["qs"]; c1 = r["cw"] if deliver else r["cw"] + r["cs"]
+            o = one[p["tid"]]; pd = o.get("pDeliver", o.get("pW")); ph = o.get("pHuman")
+            if a.compare_theta_h is not None and r["high"] and ph is not None and ph >= a.compare_theta_h:
+                q1, c1 = 1, r["cw"] + r["cs"]; one_h += 1                      # k = 1 convention: hand-off charged at the strong cost
+            else:
+                deliver = (pd >= a.compare_theta) if a.compare_theta is not None else (pd >= o.get("pEscalate", 1 - pd))
+                q1 = r["qw"] if deliver else r["qs"]; c1 = r["cw"] if deliver else r["cw"] + r["cs"]
+            one_acc += q1
             if p["q"] == 1 and q1 == 0: b += 1
             if p["q"] == 0 and q1 == 1: c += 1
             dcost.append(p["ai_cost"] - c1)
+        recon = {"one_router_acc_pct_reconstructed": round(100 * one_acc / n, 2), "one_router_handoffs_reconstructed": one_h}
+        print(json.dumps({"ONE_ROUTER_RECONSTRUCTION": recon}), flush=True)
+        if a.compare_expect:
+            ea, eh = a.compare_expect.split(","); 
+            assert abs(float(ea) - recon["one_router_acc_pct_reconstructed"]) < 0.01 and int(eh) == one_h, \
+                f"one-router rule reconstruction does not reproduce its read ({a.compare_expect}); comparison withheld"
         # exact McNemar (two-sided binomial on discordant pairs)
         m = b + c; k = min(b, c)
         pval = (sum(math.comb(m, i) for i in range(0, k + 1)) * 2 / 2 ** m) if m else 1.0
-        cmp = {"one_router_scores": a.compare_scores, "theta": a.compare_theta,
+        cmp = {"one_router_scores": a.compare_scores, "theta": a.compare_theta, "theta_h": a.compare_theta_h, **recon,
                "two_better_only": b, "one_better_only": c, "mcnemar_exact_p": round(min(1.0, pval), 4),
                "mean_cost_diff_units_two_minus_one": round(sum(dcost) / n, 1)}
         print(json.dumps({"PAIRED_VS_ONE_ROUTER": cmp}, indent=1), flush=True)
