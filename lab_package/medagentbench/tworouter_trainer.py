@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.8.1 2026-11-29 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.8.2 2026-11-30 (DRAFT for Jonathan's line-by-line review; NOT yet run)
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -60,7 +60,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.8.1 2026-11-29 (recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.8.2 2026-11-30 (--beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -340,6 +340,7 @@ def main():
                     help="(unused since v0.8: no sampling, hence no warm-up)")
     ap.add_argument("--baseline", type=float, default=None, help="kill-criterion bar: always-escalate val mean-R'")
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--beta", type=float, default=BETA, help="entropy weight (registered 0.03); --beta 0 = ablation E6, no entropy term")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--audit", action="store_true",
                     help="replay audit (no GPU): every trajectory of every train/val instance with its terminal action, q, AI cost, "
@@ -554,7 +555,7 @@ def main():
                 logpi = sum(lps[si][ACT.index(c)] for si, c in path)
                 J = J + torch.exp(logpi) * R
             ent = sum(-(lp.exp() * lp).sum() for lp in lps) / len(lps)
-            loss = (-J - BETA * ent) / ACCUM
+            loss = (-J - a.beta * ent) / ACCUM
             if not torch.isfinite(loss):
                 print(f"skipped non-finite loss (epoch {ep}, row {k})", flush=True); continue
             loss.backward()
@@ -602,7 +603,7 @@ def main():
                             "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
                 "base_model": MODEL, "lora_shape_from": LORA_SHAPE_FROM,
                 "lr": LR, "epochs": a.epochs, "explore_epochs": a.explore_epochs, "accum": ACCUM, "seed": a.seed,
-                "beta": BETA, "smoke": a.smoke, "kill_baseline": a.baseline,
+                "beta": a.beta, "smoke": a.smoke, "kill_baseline": a.baseline,
                 "final_fullval": final, "fresh_start_eval": ev0}
     json.dump(manifest, open(os.path.join(a.outdir, "manifest.json"), "w"), indent=2)
     print(json.dumps({"FINAL": True, **manifest}), flush=True)
