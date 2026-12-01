@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.4 (1 Dec 2026; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.5 (1 Dec 2026; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -70,12 +70,13 @@ def chat(history):
     with urllib.request.urlopen(req, timeout=600) as r: out = json.loads(r.read())
     return out["choices"][0]["message"]["content"], out.get("usage", {})
 
+ACTOR = "weak model"
 def continue_episode(history, utils):
     """The harness's loop (MedAgentBench.start_sample), continued from `history`, for up to MAX_ROUND_AFTER rounds."""
     usage = []; rounds = 0
     for _ in range(MAX_ROUND_AFTER):
         text, u = chat(history); usage.append(u); rounds += 1
-        history.append({"role": "agent", "content": text, "actor": "weak model"})
+        history.append({"role": "agent", "content": text, "actor": ACTOR})
         r = text.strip().replace("```tool_code", "").replace("```", "").strip()
         if r.startswith("GET"):
             g = utils.send_get_request(r[3:].strip() + "&_format=json")
@@ -93,9 +94,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default="/mnt/hdd/jonathan/runs/mab/doctor_continuations_v01")
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--model", default=MODEL, help="served model name (weak run: Qwen/Qwen2.5-7B-Instruct; strong run: Qwen/Qwen2.5-72B-Instruct-AWQ)")
+    ap.add_argument("--actor", default="weak model", help="actor tag for the continuing model's turns")
     a = ap.parse_args()
+    global MODEL; MODEL = a.model
     W = load_eps(WEAK); data = json.load(open(DATA)); case = {c["id"]: c for c in data}
     utils, refsol = load_refsol()
+    global ACTOR; ACTOR = a.actor
     idxs = list(range(120, 150)) + list(range(240, 270))
     if a.smoke: idxs = [140, 240]          # one order-due task 5, one no-order task 9
     if a.dry_run: idxs = [140, 240]
@@ -127,7 +132,7 @@ def main():
                         "n_orders": len(orders), "continuation_rounds": rounds, "usage": usage})
         print(f"{cid}: {status_full}  rounds after doctor {rounds}  ({time.time()-t0:.0f}s)", flush=True)
     if a.dry_run: return
-    man = {"script": os.path.abspath(__file__), "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
+    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
            "weak": WEAK, "model": MODEL, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "max_round_after": MAX_ROUND_AFTER,
            "doctor_note_order": DOCTOR_NOTE_ORDER, "doctor_note_no_order": DOCTOR_NOTE_NO_ORDER, "n": len(results), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     json.dump({"custom": {"raw_results": results}, "manifest": man}, open(f"{a.outdir}/overall.json", "w"))
