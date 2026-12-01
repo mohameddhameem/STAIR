@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.1 (1 Dec 2026) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.2 (1 Dec 2026; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -29,10 +29,10 @@ MAX_TOKENS  = 2048           # TO CONFIRM likewise
 ACCEPTED = "POST request accepted and executed successfully. Please call FINISH if you have got answers for all the questions and finished all the requested tasks"
 
 # The one line we add (the doctor's review). Everything else the model sees is harness text.
-DOCTOR_NOTE_ORDER    = ("A doctor has reviewed the latest {lab} result ({value} {unit}) and placed the order(s) above. "
-                        "Do not place any further order. Call FINISH with the result when you have finished.")
-DOCTOR_NOTE_NO_ORDER = ("A doctor has reviewed the latest {lab} result ({value_text}) and decided that no order is needed. "
-                        "Do not place any order. Call FINISH with the result when you have finished.")
+# Per Jonathan (1 Dec 16:30): the doctor's stage outputs the ground truth and that output is passed to the next stage —
+# a statement of the decision, no instruction to the model.
+DOCTOR_NOTE_ORDER    = "Doctor's decision for the latest {lab} result ({value} {unit}): the order(s) above have been placed."
+DOCTOR_NOTE_NO_ORDER = "Doctor's decision for the latest {lab} result ({value_text}): no order."
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tworouter_doctor_stage import walk, decision_kind, gold, load as load_eps   # read-only helpers, v1.1
