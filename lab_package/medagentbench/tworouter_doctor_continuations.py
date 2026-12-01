@@ -91,16 +91,17 @@ def continue_episode(history, utils):
     return "task limit reached", None, rounds, usage
 
 def main():
+    global MODEL, ACTOR
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default="/mnt/hdd/jonathan/runs/mab/doctor_continuations_v01")
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--model", default=MODEL, help="served model name (weak run: Qwen/Qwen2.5-7B-Instruct; strong run: Qwen/Qwen2.5-72B-Instruct-AWQ)")
     ap.add_argument("--actor", default="weak model", help="actor tag for the continuing model's turns")
     a = ap.parse_args()
-    global MODEL; MODEL = a.model
+    MODEL = a.model
     W = load_eps(WEAK); data = json.load(open(DATA)); case = {c["id"]: c for c in data}
     utils, refsol = load_refsol()
-    global ACTOR; ACTOR = a.actor
+    ACTOR = a.actor
     idxs = list(range(120, 150)) + list(range(240, 270))
     if a.smoke: idxs = [140, 240]          # one order-due task 5, one no-order task 9
     if a.dry_run: idxs = [140, 240]
