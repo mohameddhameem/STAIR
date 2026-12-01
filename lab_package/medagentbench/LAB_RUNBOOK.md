@@ -88,3 +88,15 @@ deferred (trigger unmet; mechanical scheme on file).
 - Decoding: all campaign servers applied the model file's repetition_penalty 1.05 (vLLM default path). New runs use
   `--generation-config vllm` unless a reproduction needs the model-file defaults; check the server log for the override line.
 
+## FHIR container recovery (added 1 Dec 2026)
+- The container `fhir` (image jyxsu6/medagentbench:latest, port 8080) did not survive the hard reset of ~24 Nov:
+  its embedded H2 store was corrupted ("Invalid chunk id") and `docker start fhir` exits 1. Fix used 1 Dec: rename
+  the dead container (`fhir_corrupt_01Dec2026`, kept) and run a fresh one from the image — the image carries the
+  authors' dataset, and the harness never writes to the server (POSTs are JSON-checked only, never sent), so a fresh
+  container IS the canonical state. New container runs with `--restart unless-stopped` so it returns after a reboot.
+  `docker run -d -p 8080:8080 --restart unless-stopped --name fhir jyxsu6/medagentbench:latest`; HAPI takes ~3 min
+  to answer `curl -s -m 10 http://localhost:8080/fhir/metadata`.
+- vLLM serving after the reset needs `HF_HUB_OFFLINE=1` in front of the serve line (the cached HF token has expired;
+  without it the server exits while checking the Hub). Weights are in /mnt/hdd/jonathan/hf_cache.
+- Terminal note: if Ctrl-C prints `^[[99;5u` instead of interrupting, the client is in a keyboard-protocol mode —
+  open a second ssh session and `pkill <cmd>`, then `reset` in the stuck one. Use `curl -m 10` so checks cannot hang.
