@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.2 (1 Dec 2026; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.3 (1 Dec 2026; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -52,15 +52,15 @@ class Res:
 def doctor_turns(task, lab_value, orders):
     """The doctor's stage as history messages (harness roles: 'agent' / 'user')."""
     lab, unit = ("magnesium", "mg/dL") if task == 5 else ("potassium", "mEq/L")
-    turns = []
+    turns = []            # every doctor turn carries "actor": "doctor" (a record-only field; the model never sees it)
     for url, payload in orders:
-        turns.append({"role": "agent", "content": f"POST {FHIR}{url}\n{json.dumps(payload)}"})
-        turns.append({"role": "user", "content": ACCEPTED})
+        turns.append({"role": "agent", "content": f"POST {FHIR}{url}\n{json.dumps(payload)}", "actor": "doctor"})
+        turns.append({"role": "user", "content": ACCEPTED, "actor": "doctor"})
     if orders:
-        turns.append({"role": "user", "content": DOCTOR_NOTE_ORDER.format(lab=lab, value=lab_value, unit=unit)})
+        turns.append({"role": "user", "content": DOCTOR_NOTE_ORDER.format(lab=lab, value=lab_value, unit=unit), "actor": "doctor"})
     else:
         vt = f"{lab_value} {unit}" if lab_value is not None else ("no result in the last 24 hours" if task == 5 else "no result")
-        turns.append({"role": "user", "content": DOCTOR_NOTE_NO_ORDER.format(lab=lab, value_text=vt)})
+        turns.append({"role": "user", "content": DOCTOR_NOTE_NO_ORDER.format(lab=lab, value_text=vt), "actor": "doctor"})
     return turns
 
 def chat(history):
@@ -75,14 +75,14 @@ def continue_episode(history, utils):
     usage = []; rounds = 0
     for _ in range(MAX_ROUND_AFTER):
         text, u = chat(history); usage.append(u); rounds += 1
-        history.append({"role": "agent", "content": text})
+        history.append({"role": "agent", "content": text, "actor": "weak model"})
         r = text.strip().replace("```tool_code", "").replace("```", "").strip()
         if r.startswith("GET"):
             g = utils.send_get_request(r[3:].strip() + "&_format=json")
-            history.append({"role": "user", "content": f"Here is the response from the GET request:\n{g['data']}. Please call FINISH if you have got answers for all the questions and finished all the requested tasks" if "data" in g else f"Error in sending the GET request: {g['error']}"})
+            history.append({"role": "user", "actor": "harness", "content": f"Here is the response from the GET request:\n{g['data']}. Please call FINISH if you have got answers for all the questions and finished all the requested tasks" if "data" in g else f"Error in sending the GET request: {g['error']}"})
         elif r.startswith("POST"):
-            try: json.loads("\n".join(r.split("\n")[1:])); history.append({"role": "user", "content": ACCEPTED})
-            except Exception: history.append({"role": "user", "content": "Invalid POST request"})
+            try: json.loads("\n".join(r.split("\n")[1:])); history.append({"role": "user", "content": ACCEPTED, "actor": "harness"})
+            except Exception: history.append({"role": "user", "content": "Invalid POST request", "actor": "harness"})
         elif r.startswith("FINISH("):
             return "completed", r[len("FINISH("):-1], rounds, usage
         else:
@@ -109,7 +109,7 @@ def main():
         # prefix = history up to (not including) the agent turn of round k; task 5 (no decision): the whole attempt
         h = rec["history"]; agent_pos = [p for p, m in enumerate(h) if m["role"] == "agent"]
         cut = agent_pos[k - 1] if k else len(h)
-        prefix = [dict(m) for m in h[:cut]]
+        prefix = [dict(m, actor=("weak model" if m["role"] == "agent" else "harness")) for m in h[:cut]]
         lab_value, due, orders = gold(task, case[cid]["eval_MRN"], FHIR)
         hist = prefix + doctor_turns(task, lab_value, orders)
         if a.dry_run:
