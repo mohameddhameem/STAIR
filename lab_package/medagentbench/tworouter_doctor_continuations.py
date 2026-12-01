@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.3 (1 Dec 2026; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.4 (1 Dec 2026; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -24,8 +24,8 @@ FHIR    = "http://localhost:8080/fhir/"
 VLLM    = "http://localhost:8000/v1/chat/completions"
 MODEL   = "Qwen/Qwen2.5-7B-Instruct"
 MAX_ROUND_AFTER = 8          # continuation budget after the doctor's stage (= the harness's max_round for a whole episode)
-TEMPERATURE = 0.0            # TO CONFIRM against the WeakPilot7B_run1 agent config before launch
-MAX_TOKENS  = 2048           # TO CONFIRM likewise
+TEMPERATURE = 0.0            # = configs/agents/vllm-chat.yaml (WeakPilot7B_run1), confirmed 1 Dec 16:34
+MAX_TOKENS  = 2048           # = configs/agents/vllm-chat.yaml, confirmed 1 Dec 16:34
 ACCEPTED = "POST request accepted and executed successfully. Please call FINISH if you have got answers for all the questions and finished all the requested tasks"
 
 # The one line we add (the doctor's review). Everything else the model sees is harness text.
