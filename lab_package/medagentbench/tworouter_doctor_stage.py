@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_stage.py v1.0 (1 Dec 2026) — READ-ONLY. Preparation for the AI -> doctor -> AI continuation
+# tworouter_doctor_stage.py v1.1 (1 Dec 2026; v1.1: table split 'train' reported as calib; accepted-POST reply printed in full) — READ-ONLY. Preparation for the AI -> doctor -> AI continuation
 # experiment (Run B). For every high-risk instance (tasks 5 and 9; 60 of the 300; all splits) it reports, from the
 # stored WEAK episode: (a) the round of the first DECISION STAGE — the first POST, embedded order attempt
 # ("GET ...\n\nPOST ...", rejected 400) or FINISH — that is the round where the doctor would act; (b) how many
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     W, S = load(WEAK), load(STRONG)
     data = json.load(open(DATA)); case = {c["id"]: c for c in data}
-    split = {t["idx"]: t["split"] for t in json.load(open(TABLE))}
+    split = {t["idx"]: ("calib" if t["split"] == "train" else t["split"]) for t in json.load(open(TABLE))}
     try: fhir_get(a.fhir, "metadata"); fhir_ok = True
     except Exception as e: fhir_ok = False; print(f"FHIR server not reachable at {a.fhir}: {e} — gold columns left blank")
     rows = []
@@ -105,8 +105,8 @@ if __name__ == "__main__":
     # one accepted-POST reply from the strong episodes (reply text the generator must reproduce)
     for i in list(range(120, 150)) + list(range(240, 270)):
         for k, act, rep in walk(S[i]):
-            if act.strip().startswith("POST") and rep and "400" not in rep[:80]:
-                print(f"\n--- STRONG index {i} round {k}: accepted POST action (first 300 chars) ---\n{act[:300]}\n--- reply (first 300 chars) ---\n{rep[:300]}")
+            if act.strip().startswith("POST") and rep and rep.startswith("POST request accepted"):
+                print(f"\n--- STRONG index {i} round {k}: accepted POST action (first 300 chars) ---\n{act[:300]}\n--- reply (full) ---\n{rep}")
                 break
         else: continue
         break
