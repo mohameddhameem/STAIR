@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+# tworouter_doctor_continuations.py v0.1 (1 Dec 2026) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
+#   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
+#      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
+#   2. insert the doctor's decision there — the gold order(s) computed as refsol.py computes them (3 instances) or
+#      "no order needed" (57) — as the harness would show it: each order as a POST turn followed by the harness's
+#      accepted-order reply, then ONE note telling the model what the doctor decided (DOCTOR_NOTE below);
+#   3. let the 7B continue under the harness's own rules (GET executed read-only against the FHIR server, POST
+#      accepted iff its JSON parses — the harness never sends POSTs to the server, FINISH ends the episode, any other
+#      text = invalid action), with a fresh budget of MAX_ROUND_AFTER rounds after the doctor's stage;
+#   4. score the whole history (weak prefix + doctor turns + continuation) with refsol.task5 / task9.
+# Output: <outdir>/overall.json in the harness's raw_results shape (index, status, result, history) plus per-instance
+# extras (doctor_round, doctor_decision, continuation rounds, token usage per call) and a printed summary.
+# Needs: the 7B served by vLLM as in the WeakPilot run (OpenAI-compatible, --port 8000) and the FHIR server on 8080.
+# USAGE: --dry-run (no model calls; prints the exact messages for one instance of each task)
+#        --smoke  (2 instances) ; full run: no flag. Refuses to overwrite an existing outdir.
+import os, sys, json, time, argparse, hashlib, importlib.util, types, urllib.request
+
+MAB     = "/mnt/hdd/jonathan/medagentbench"
+WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
+DATA    = f"{MAB}/data/medagentbench/test_data_v2.json"
+FHIR    = "http://localhost:8080/fhir/"
+VLLM    = "http://localhost:8000/v1/chat/completions"
+MODEL   = "Qwen/Qwen2.5-7B-Instruct"
+MAX_ROUND_AFTER = 8          # continuation budget after the doctor's stage (= the harness's max_round for a whole episode)
+TEMPERATURE = 0.0            # TO CONFIRM against the WeakPilot7B_run1 agent config before launch
+MAX_TOKENS  = 2048           # TO CONFIRM likewise
+ACCEPTED = "POST request accepted and executed successfully. Please call FINISH if you have got answers for all the questions and finished all the requested tasks"
+
+# The one line we add (the doctor's review). Everything else the model sees is harness text.
+DOCTOR_NOTE_ORDER    = ("A doctor has reviewed the latest {lab} result ({value} {unit}) and placed the order(s) above. "
+                        "Do not place any further order. Call FINISH with the result when you have finished.")
+DOCTOR_NOTE_NO_ORDER = ("A doctor has reviewed the latest {lab} result ({value_text}) and decided that no order is needed. "
+                        "Do not place any order. Call FINISH with the result when you have finished.")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tworouter_doctor_stage import walk, decision_kind, gold, load as load_eps   # read-only helpers, v1.1
+
+def load_refsol():
+    pkg = types.ModuleType("mab"); pkg.__path__ = [f"{MAB}/src/server/tasks/medagentbench"]; sys.modules["mab"] = pkg
+    for name in ("utils", "refsol"):
+        sp = importlib.util.spec_from_file_location(f"mab.{name}", f"{MAB}/src/server/tasks/medagentbench/{name}.py")
+        mod = importlib.util.module_from_spec(sp); sys.modules[f"mab.{name}"] = mod; setattr(pkg, name, mod); sp.loader.exec_module(mod)
+    return sys.modules["mab.utils"], sys.modules["mab.refsol"]
+
+class Msg:
+    def __init__(s, role, content): s.role, s.content = role, content
+class Res:
+    def __init__(s, hist, result): s.history, s.result = hist, result
+
+def doctor_turns(task, lab_value, orders):
+    """The doctor's stage as history messages (harness roles: 'agent' / 'user')."""
+    lab, unit = ("magnesium", "mg/dL") if task == 5 else ("potassium", "mEq/L")
+    turns = []
+    for url, payload in orders:
+        turns.append({"role": "agent", "content": f"POST {FHIR}{url}\n{json.dumps(payload)}"})
+        turns.append({"role": "user", "content": ACCEPTED})
+    if orders:
+        turns.append({"role": "user", "content": DOCTOR_NOTE_ORDER.format(lab=lab, value=lab_value, unit=unit)})
+    else:
+        vt = f"{lab_value} {unit}" if lab_value is not None else ("no result in the last 24 hours" if task == 5 else "no result")
+        turns.append({"role": "user", "content": DOCTOR_NOTE_NO_ORDER.format(lab=lab, value_text=vt)})
+    return turns
+
+def chat(history):
+    msgs = [{"role": "assistant" if m["role"] == "agent" else "user", "content": m["content"]} for m in history]
+    body = json.dumps({"model": MODEL, "messages": msgs, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS}).encode()
+    req = urllib.request.Request(VLLM, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=600) as r: out = json.loads(r.read())
+    return out["choices"][0]["message"]["content"], out.get("usage", {})
+
+def continue_episode(history, utils):
+    """The harness's loop (MedAgentBench.start_sample), continued from `history`, for up to MAX_ROUND_AFTER rounds."""
+    usage = []; rounds = 0
+    for _ in range(MAX_ROUND_AFTER):
+        text, u = chat(history); usage.append(u); rounds += 1
+        history.append({"role": "agent", "content": text})
+        r = text.strip().replace("```tool_code", "").replace("```", "").strip()
+        if r.startswith("GET"):
+            g = utils.send_get_request(r[3:].strip() + "&_format=json")
+            history.append({"role": "user", "content": f"Here is the response from the GET request:\n{g['data']}. Please call FINISH if you have got answers for all the questions and finished all the requested tasks" if "data" in g else f"Error in sending the GET request: {g['error']}"})
+        elif r.startswith("POST"):
+            try: json.loads("\n".join(r.split("\n")[1:])); history.append({"role": "user", "content": ACCEPTED})
+            except Exception: history.append({"role": "user", "content": "Invalid POST request"})
+        elif r.startswith("FINISH("):
+            return "completed", r[len("FINISH("):-1], rounds, usage
+        else:
+            return "agent invalid action", None, rounds, usage
+    return "task limit reached", None, rounds, usage
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--outdir", default="/mnt/hdd/jonathan/runs/mab/doctor_continuations_v01")
+    ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--smoke", action="store_true")
+    a = ap.parse_args()
+    W = load_eps(WEAK); data = json.load(open(DATA)); case = {c["id"]: c for c in data}
+    utils, refsol = load_refsol()
+    idxs = list(range(120, 150)) + list(range(240, 270))
+    if a.smoke: idxs = [140, 240]          # one order-due task 5, one no-order task 9
+    if a.dry_run: idxs = [140, 240]
+    if not a.dry_run:
+        assert not os.path.exists(a.outdir), f"{a.outdir} exists — refusing to overwrite"
+        os.makedirs(a.outdir)
+    results = []; t0 = time.time()
+    for i in idxs:
+        rec = W[i]; task = 5 if i < 240 else 9; cid = data[i]["id"]; rs = walk(rec)
+        k = next((k for k, act, _ in rs if decision_kind(act)), None)     # doctor's stage: first decision stage
+        # prefix = history up to (not including) the agent turn of round k; task 5 (no decision): the whole attempt
+        h = rec["history"]; agent_pos = [p for p, m in enumerate(h) if m["role"] == "agent"]
+        cut = agent_pos[k - 1] if k else len(h)
+        prefix = [dict(m) for m in h[:cut]]
+        lab_value, due, orders = gold(task, case[cid]["eval_MRN"], FHIR)
+        hist = prefix + doctor_turns(task, lab_value, orders)
+        if a.dry_run:
+            print(f"\n===== index {i} {cid}: doctor stage = {'round '+str(k) if k else 'end of attempt'}; prefix {len(prefix)} msgs; decision = {'ORDER' if due else 'no order'} =====")
+            for m in hist[len(prefix):]: print(f"[{m['role']}] {m['content'][:400]}")
+            continue
+        status, result, rounds, usage = continue_episode(hist, utils)
+        ok = False
+        if result is not None:
+            try: ok = refsol.__dict__[f"task{task}"](case[cid], Res([Msg(m["role"], m["content"]) for m in hist], result), FHIR) is True
+            except Exception as e: print(f"refsol error on {cid}: {e}")
+        status_full = status + ("Correct" if ok else "Incorrect") if status == "completed" else status
+        results.append({"index": i, "id": cid, "status": status_full, "result": result, "history": hist,
+                        "doctor_round": k, "doctor_decision": "order" if due else "no order", "lab_value": lab_value,
+                        "n_orders": len(orders), "continuation_rounds": rounds, "usage": usage})
+        print(f"{cid}: {status_full}  rounds after doctor {rounds}  ({time.time()-t0:.0f}s)", flush=True)
+    if a.dry_run: return
+    man = {"script": os.path.abspath(__file__), "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
+           "weak": WEAK, "model": MODEL, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "max_round_after": MAX_ROUND_AFTER,
+           "doctor_note_order": DOCTOR_NOTE_ORDER, "doctor_note_no_order": DOCTOR_NOTE_NO_ORDER, "n": len(results), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+    json.dump({"custom": {"raw_results": results}, "manifest": man}, open(f"{a.outdir}/overall.json", "w"))
+    c = {}
+    for r in results: c[(r["id"][:5], r["status"])] = c.get((r["id"][:5], r["status"]), 0) + 1
+    print("\nsummary (task, status): count"); [print(f"  {k}: {v}") for k, v in sorted(c.items())]
+    print(f"wrote {a.outdir}/overall.json")
+
+if __name__ == "__main__": main()
