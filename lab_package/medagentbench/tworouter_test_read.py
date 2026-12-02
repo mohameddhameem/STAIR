@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_test_read.py — VERSION: v1.2 2026-11-30 (DRAFT for Jonathan's review; NOT yet run)
+# tworouter_test_read.py — VERSION: v1.3 2026-12-02 (DRAFT for Jonathan's review; NOT yet run)
+# v1.3: reads trainer v0.9.4 runs — --router2-only / --report-stage / --ruler come from the run's manifest; options per
+#   stage (stage["opts"]); the report after the doctor is routed (terminals HW / HS = doctor decided, weak / strong model
+#   wrote the report); accuracy reported under BOTH rulers (EM and lenient); tier tallies count every doctor path.
 # The ONE declared held-out read for a two-router configuration (MedAgentBench, test split, 150 instances).
 #
 # What it does (pure lookups after the router forwards; no training, no sampling):
@@ -33,7 +36,7 @@
 import os, sys, json, argparse, hashlib, collections, math
 import torch
 
-VERSION = "tworouter_test_read v1.2 2026-11-30 (three-way one-router comparison with reconstruction check; --from-scores)"
+VERSION = "tworouter_test_read v1.3 2026-12-02 (v0.9.4 runs: router2-only, report stage after the doctor, EM and lenient; v1.2 comparison kept)"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer as T
 
@@ -72,6 +75,8 @@ def main():
     no_human = bool(man.get("no_human", False)); unpriced = bool(man.get("unpriced", False))
     price = man.get("price_setting", "operating"); cap_decision = bool(man.get("cap_decision_amendment", True))
     T.UNPRICED = unpriced
+    router2_only = bool(man.get("router2_only", False)); report_stage = bool(man.get("report_stage", False)); ruler = man.get("ruler", "em")
+    T.RULER = ruler
     assert man["prompts"]["router1_sys"] == T.SYS1 and man["prompts"]["router2_sys_high"] == T.SYS2_HIGH \
         and man["prompts"]["router2_sys_low"] == T.SYS2_LOW, "prompt text in the trainer module differs from the run's manifest"
     assert man["reply_cut"] == T.REPLY_CUT and man["tau_gate"] == T.TAU_GATE
@@ -80,13 +85,15 @@ def main():
               "router1_adapter": os.path.join(a.rundir, "best_adapter", "router1", "adapter_model.safetensors"),
               "router2_adapter": os.path.join(a.rundir, "best_adapter", "router2", "adapter_model.safetensors"),
               "table": T.TABLE, "tau": T.TAU, "prices": T.PRICES, "weak": T.WEAK}
+    if report_stage or ruler != "em": inputs["tier_outcomes"] = T.TIER_OUT
     hashes = {k: sha256(p) for k, p in inputs.items()}
     print("[test_read hashes] " + json.dumps(hashes, indent=1), flush=True)
     for k in ("weak", "table", "tau", "prices"):
         assert hashes[k] == man["sha256"][k], f"{k} differs from the file the run was trained on"
 
     rho, C_H, C_F = T.load_prices(price)
-    rows = T.build_rows(rho, C_H, C_F, cap_decision, splits=(a.split,), no_human=no_human)[a.split]
+    rows = T.build_rows(rho, C_H, C_F, cap_decision, splits=(a.split,), no_human=no_human, router2_only=router2_only,
+                        report_stage=report_stage, ruler=ruler)[a.split]
     assert len(rows) == (150 if a.split == "test" else 60), len(rows)
 
     if a.from_scores:
@@ -108,37 +115,44 @@ def main():
     ACT = ["W", "S", "H"]
 
     def logprobs(stage, high):
+        if len(stage["opts"]) == 1: return torch.zeros(1, device="cuda")          # Router 1 held at W (--router2-only)
         model.set_adapter(f"router{stage['router']}")
         msgs = [{"role": "system", "content": stage["sys"]}, {"role": "user", "content": stage["user"]}]
         ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt")
         if not torch.is_tensor(ids): ids = ids["input_ids"]
         out = model(input_ids=ids.to("cuda"), logits_to_keep=1).logits[0, -1]
-        allow_h = (stage["router"] == 2 and high)
-        logits = [out[idW], out[idS]] + ([out[idH]] if allow_h else [])
-        return torch.log_softmax(torch.stack(logits), 0)
+        idx_of = {"W": idW, "S": idS, "H": idH}
+        return torch.log_softmax(torch.stack([out[idx_of[c]] for c in stage["opts"]]), 0)
 
     # ---- greedy read ------------------------------------------------------------------------------------------
     per = []; stage_lines = []
     with torch.no_grad():
         for r in rows:
             lps = [logprobs(s, r["high"]) for s in r["stages"]]
+            lp_r = logprobs(r["rstage"], r["high"]) if r.get("rstage") else None
             path = []
             for si, lp in enumerate(lps):
-                c = ACT[int(lp.argmax())]; path.append((si, c))
+                c = r["stages"][si]["opts"][int(lp.argmax())]; path.append((si, c))
+                if c == "H" and r.get("rstage"): path.append(("r", r["rstage"]["opts"][int(lp_r.argmax())]))
                 if c != "W": break
             q, cost, term = T.outcome(r, path)
             Rp = T.reward(r, q, cost, term)
-            si, c = path[-1]; st = r["stages"][si]
+            q_em = T.outcome(r, path, "em")[0]; q_len = T.outcome(r, path, "lenient")[0]
+            si, c = [x for x in path if x[0] != "r"][-1]; st = r["stages"][si]
             per.append({"idx": r["idx"], "tid": r["tid"], "task": r["task"], "high": r["high"], "tau": r["tau"],
                         "qw": r["qw"], "qs": r["qs"], "cw": r["cw"], "cs": r["cs"],
                         "path": "".join(x for _, x in path), "terminal": term, "stop_stage": si + 1,
                         "stop_router": st["router"], "stop_stype": st["stype"],
-                        "q": q, "ai_cost": round(cost, 2), "x": round(cost / r["cs"], 4), "Rprime": round(Rp, 4)})
+                        "q": q, "q_em": q_em, "q_lenient": q_len, "ai_cost": round(cost, 2), "x": round(cost / r["cs"], 4), "Rprime": round(Rp, 4)})
             for si2, (s, lp) in enumerate(zip(r["stages"], lps)):
-                pr = lp.exp().tolist()
+                pr = dict(zip(s["opts"], lp.exp().tolist()))
                 stage_lines.append({"idx": r["idx"], "tid": r["tid"], "stage": si2, "router": s["router"], "round": s["round"],
-                                    "stype": s["stype"], "high": r["high"], "pW": round(pr[0], 6), "pS": round(pr[1], 6),
-                                    "pH": (round(pr[2], 6) if len(pr) == 3 else None)})
+                                    "stype": s["stype"], "high": r["high"], "pW": round(pr["W"], 6),
+                                    "pS": (round(pr["S"], 6) if "S" in pr else None), "pH": (round(pr["H"], 6) if "H" in pr else None)})
+            if lp_r is not None:
+                pr = dict(zip(r["rstage"]["opts"], lp_r.exp().tolist()))
+                stage_lines.append({"idx": r["idx"], "tid": r["tid"], "stage": "report", "router": 2, "round": r["rstage"]["round"],
+                                    "stype": r["rstage"]["stype"], "high": r["high"], "pW": round(pr["W"], 6), "pS": round(pr["S"], 6), "pH": None})
     with open(os.path.join(a.rundir, f"{a.split}_read_scores.jsonl"), "w") as f:
         for p in per: f.write(json.dumps(p) + "\n")
     with open(os.path.join(a.rundir, f"{a.split}_read_stage_scores.jsonl"), "w") as f:
@@ -152,16 +166,22 @@ def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
     n = len(per)
     esc_cost = sum(r["cw"] + r["cs"] for r in rows)                      # always-escalate, board convention
     ai_cost = sum(p["ai_cost"] for p in per)
-    k1_extra = sum(r["cs"] for p, r in zip(per, rows) if p["terminal"] == "H")
-    acc_all = sum(p["q"] for p in per); acc_ai = sum(p["q"] for p in per if p["terminal"] != "H")
+    DOC = ("H", "HW", "HS")                                               # every path with a doctor stage
+    k1_extra = sum(r["cs"] for p, r in zip(per, rows) if p["terminal"] in DOC)
+    acc_all = sum(p["q"] for p in per); acc_ai = sum(p["q"] for p in per if p["terminal"] not in DOC)
+    acc_em = sum(p.get("q_em", p["q"]) for p in per); acc_len = sum(p.get("q_lenient", p["q"]) for p in per)
     term = collections.Counter(p["terminal"] for p in per)
     by_type = {t: collections.Counter(p["terminal"] for p in per if p["task"] == t) for t in sorted({p["task"] for p in per}, key=lambda s: int(s[4:]))}
     hi = [p for p in per if p["high"]]
     tier = {"n": len(hi), "deliver": sum(p["terminal"] == "W" for p in hi), "escalate": sum(p["terminal"] == "S" for p in hi),
-            "to_doctor": sum(p["terminal"] == "H" for p in hi),
-            "model_failed": sum(1 for p in hi if p["terminal"] != "H" and p["q"] == 0),
-            "human_cost_sgd": round(sum(C_H.get(p["task"], 0.0) for p in hi if p["terminal"] == "H"), 2),
-            "failure_cost_sgd": round(sum(C_F.get(p["task"], 0.0) for p in hi if p["terminal"] != "H" and p["q"] == 0), 2)}
+            "to_doctor": sum(p["terminal"] in DOC for p in hi),
+            "report_by_weak": sum(p["terminal"] == "HW" for p in hi), "report_by_strong": sum(p["terminal"] == "HS" for p in hi),
+            "acc_em": sum(p.get("q_em", p["q"]) for p in hi), "acc_lenient": sum(p.get("q_lenient", p["q"]) for p in hi),
+            "report_wrong_after_doctor_em": sum(1 for p in hi if p["terminal"] in ("HW", "HS") and p.get("q_em", p["q"]) == 0),
+            "report_wrong_after_doctor_lenient": sum(1 for p in hi if p["terminal"] in ("HW", "HS") and p.get("q_lenient", p["q"]) == 0),
+            "model_failed": sum(1 for p in hi if p["terminal"] not in DOC and p["q"] == 0),
+            "human_cost_sgd": round(sum(C_H.get(p["task"], 0.0) for p in hi if p["terminal"] in DOC), 2),
+            "failure_cost_sgd": round(sum(C_F.get(p["task"], 0.0) for p in hi if p["terminal"] not in DOC and p["q"] == 0), 2)}
     def anchor(kind):
         acc = cost = rs = 0.0
         for r in rows:
@@ -172,10 +192,10 @@ def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
         return {"acc_pct": round(100 * acc / n, 2), "cost_pct_always_escalate": round(100 * cost / esc_cost, 1), "mean_Rprime": round(rs / n, 4)}
     oracle = 0.0
     for r in rows:
-        n_opts = [3 if (s["router"] == 2 and r["high"]) else 2 for s in r["stages"]]
-        oracle += max(T.reward(r, *T.outcome(r, path)) for path in T.all_paths_n(n_opts))
+        oracle += max(T.reward(r, *T.outcome(r, path)) for path in T.all_paths_r(r))
     result = {"split": a.split, "n": n,
               "acc_pct_ai_only": round(100 * acc_ai / n, 2), "acc_pct_with_doctor": round(100 * acc_all / n, 2),
+              "acc_pct_em": round(100 * acc_em / n, 2), "acc_pct_lenient": round(100 * acc_len / n, 2),
               "mean_ai_cost": round(ai_cost / n, 1), "cost_pct_always_escalate": round(100 * ai_cost / esc_cost, 1),
               "cost_pct_handoffs_at_strong_cost": round(100 * (ai_cost + k1_extra) / esc_cost, 1),
               "mean_Rprime": round(sum(p["Rprime"] for p in per) / n, 4),
@@ -229,7 +249,9 @@ def finish(a, man, rows, per, C_H, C_F, inputs, hashes, guard):
     manifest = {"version": VERSION, "rundir": a.rundir, "run_version": man["version"], "run_sha256": man["sha256"],
                 "inputs": inputs, "sha256": hashes,
                 "mode": {"no_human": bool(man.get("no_human", False)), "unpriced": bool(man.get("unpriced", False)),
-                         "price": man.get("price_setting", "operating"), "cap_decision": bool(man.get("cap_decision_amendment", True))},
+                         "price": man.get("price_setting", "operating"), "cap_decision": bool(man.get("cap_decision_amendment", True)),
+                         "router2_only": bool(man.get("router2_only", False)), "report_stage": bool(man.get("report_stage", False)),
+                         "ruler": man.get("ruler", "em")},
                 "from_scores": bool(a.from_scores), "decision_rule": "greedy argmax at every stage (K=1)",
                 "result": result, "paired_vs_one_router": cmp}
     json.dump(manifest, open(guard, "w"), indent=2)
