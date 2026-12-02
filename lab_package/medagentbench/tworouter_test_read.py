@@ -36,7 +36,7 @@
 import os, sys, json, argparse, hashlib, collections, math
 import torch
 
-VERSION = "tworouter_test_read v1.3 2026-12-02 (v0.9.4 runs: router2-only, report stage after the doctor, EM and lenient; v1.2 comparison kept)"
+VERSION = "tworouter_test_read v1.4 2026-12-02 (v1.4: failure-cost override read from the manifest; v0.9.4 runs: router2-only, report stage after the doctor, EM and lenient; v1.2 comparison kept)"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer as T
 
@@ -92,6 +92,9 @@ def main():
         assert hashes[k] == man["sha256"][k], f"{k} differs from the file the run was trained on"
 
     rho, C_H, C_F = T.load_prices(price)
+    fc = man.get("failure_cost_override_sgd")                    # v1.4: the run's own failure cost (price sweep)
+    if fc is not None:
+        C_F = {task: float(fc) for task in C_F}; rho = {task: fc / C_H[task] for task in C_H}
     rows = T.build_rows(rho, C_H, C_F, cap_decision, splits=(a.split,), no_human=no_human, router2_only=router2_only,
                         report_stage=report_stage, ruler=ruler)[a.split]
     assert len(rows) == (150 if a.split == "test" else 60), len(rows)
