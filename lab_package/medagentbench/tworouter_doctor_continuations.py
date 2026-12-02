@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.7 (2 Dec 2026; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.8 (2 Dec 2026; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -15,7 +15,7 @@
 # Needs: the 7B served by vLLM as in the WeakPilot run (OpenAI-compatible, --port 8000) and the FHIR server on 8080.
 # USAGE: --dry-run (no model calls; prints the exact messages for one instance of each task)
 #        --smoke  (2 instances) ; full run: no flag. Refuses to overwrite an existing outdir.
-import os, sys, json, time, argparse, hashlib, importlib.util, types, urllib.request
+import os, sys, json, time, argparse, hashlib, importlib.util, types, urllib.request, urllib.error
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -75,7 +75,14 @@ def continue_episode(history, utils):
     """The harness's loop (MedAgentBench.start_sample), continued from `history`, for up to MAX_ROUND_AFTER rounds."""
     usage = []; rounds = 0
     for _ in range(MAX_ROUND_AFTER):
-        text, u = chat(history); usage.append(u); rounds += 1
+        try:
+            text, u = chat(history)
+        except urllib.error.HTTPError as e:                  # v0.8: the harness's rule — an input over the model's context
+            body = e.read().decode("utf-8", "ignore")         # ends the episode as 'agent context limit' (scored a failure)
+            if e.code == 400 and "maximum context length" in body:
+                return "agent context limit", None, rounds, usage
+            raise
+        usage.append(u); rounds += 1
         history.append({"role": "agent", "content": text, "actor": ACTOR})
         r = text.strip().replace("```tool_code", "").replace("```", "").strip()
         if r.startswith("GET"):
