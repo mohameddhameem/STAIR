@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # =============================================================================
 # tworouter_trainer.py — VERSION: v0.9 2026-12-02 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# v0.9.2 DELTA (Jonathan 2 Dec 14:05-14:08): AI -> doctor -> AI inside the routers (--report-stage). After H at a
+#   high-risk decision stage the NEXT stage (the report, FINISH) starts with the weak model's report given the doctor's
+#   decision (stored continuation, doctor at this trainer's decision stage) and Router 2 routes it: W (the weak model's
+#   report goes through), S (the strong model writes the report: stored strong continuation), H (the doctor writes it =
+#   the terminal hand-off of v0.9.1). High-risk outcomes (own episodes and continuations) under --ruler em|lenient
+#   (tier_outcomes_v1.json, built by tworouter_tier_outcomes.py); evaluation reports BOTH rulers. No failure price on a
+#   wrong report after the doctor (the order decision was the doctor's). Low-risk instances unchanged (EM, as always).
 # v0.9.1 DELTA (Jonathan 2 Dec 14:03, "exactly correct"):
 #   Router 1 = every NON-decision stage (lookups): W / S.   Router 2 = every DECISION stage (order, final answer, or
 #   "no decision"): W / S below the gate, W / S / H on the tier — ALWAYS starting from the weak model's prepared decision.
@@ -14,7 +21,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.9.1 2026-12-02 (--router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.9.2 2026-12-02 (--report-stage: AI -> doctor -> AI, Router 2 routes the report after the doctor (W/S/H); --ruler em|lenient on the tier, both reported; --router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -23,6 +30,8 @@ DATA    = f"{MAB}/data/medagentbench/test_data_v2.json"
 TABLE   = "/mnt/hdd/jonathan/runs/mab/training1_table.json"        # split, qw, qs, cs, cw (whole episode)
 TAU     = "/mnt/hdd/jonathan/runs/mab/tau_scores_v2.json"
 PRICES  = "/mnt/hdd/jonathan/runs/mab/tier_prices_v1_computed.json"
+RUNS_MAB = "/mnt/hdd/jonathan/runs/mab"
+TIER_OUT = f"{RUNS_MAB}/tier_outcomes_v1.json"     # v0.9.2: EM / lenient outcomes + continuation costs on the tier
 TAU_GATE = 0.80
 LAMBDA_T = 1.0
 Q_H = 1.0
@@ -35,6 +44,15 @@ EVAL_EVERY = 10
 REPLY_CUT = 600          # registered rule (tworouter_check: 61/61 weak, 321/321 strong key-bearing replies pass)
 DECISION_CUT = 600       # same cut on the prepared order / final answer text
 ROUND_CAP = 8            # MedAgentBench agent round limit
+
+# ---- v0.9.2 report stage after the doctor (for Jonathan's review) ---------------------------------------------
+_SYS2R_HEAD = ("You route a medical record-system task one step at a time. The weak model {weak} is working on it, and a "
+              "doctor has already made the order decision for this patient; the transcript so far is shown below, ending "
+              "with the final answer the weak model has prepared. The answer has not been submitted yet. Decide which one "
+              "happens: the weak model's answer goes through, {strong} writes the final answer instead, or the doctor "
+              "writes it. ").format(weak=WEAK_NAME, strong=STRONG_NAME)
+TAIL2R_HIGH = ("\nThis step is: final answer\nOptions:\nW) The weak model's answer goes through\nS) The strong model writes "
+               "the answer\nH) The doctor writes the answer\nAnswer with a single letter: W, S or H.")
 
 # ---- pre-registration check totals (runs/mab/tworouter_check_28Nov2026.txt) asserted in --dry-run -------------
 PRECHECK = {"instances": 300, "information lookup": 1439, "order decision": 60, "final answer": 131, "other": 8}
@@ -57,19 +75,21 @@ SYS2_HIGH = (SYS2_HEAD + ("the task is escalated to {strong}, which redoes the t
              "escalated to a doctor. This decision is high-risk: a wrong order or answer that reaches the patient costs "
              "far more than a doctor's time, and a doctor's time costs more than either model. ").format(strong=STRONG_NAME)
              + OBJ + " " + BASED)
+SYS2R_HIGH = _SYS2R_HEAD + OBJ + " " + BASED
 TAIL1  = "\nThis step is: information lookup\nOptions:\nW) The weak model carries on\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
 TAIL2_LOW  = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
 TAIL2_HIGH = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nH) Escalate the decision to a doctor\nAnswer with a single letter: W, S or H."
 
 
 def _prompt_selfcheck():
-    for s in (SYS1, SYS2_LOW, SYS2_HIGH):
+    for s in (SYS1, SYS2_LOW, SYS2_HIGH, SYS2R_HIGH):
         assert OBJ in s and BASED in s, "objective / based-on sentence drifted"
         for banned in ("Routing principles", "only when needed", "only when", "Weigh that", "(1)", "(2)", "(3)", "cheap)", "expensive)"):
             assert banned not in s, f"banned (principle-flavored) phrase: {banned}"
     assert "doctor" not in SYS2_LOW and "doctor" in SYS2_HIGH
     assert TAIL2_HIGH.count("\n") == TAIL2_LOW.count("\n") + 1, "H adds exactly one option line"
     assert "H) Escalate the decision to a doctor" in TAIL2_HIGH and "H)" not in TAIL2_LOW and "H)" not in TAIL1
+    assert "doctor has already made the order decision" in SYS2R_HIGH and "H) The doctor writes the answer" in TAIL2R_HIGH
     print("[tworouter prompt] self-check OK", flush=True)
 _prompt_selfcheck()
 
@@ -170,12 +190,17 @@ def load_prices(price_setting):
     return rho, C_H, C_F
 
 
-def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, no_human=False, router2_only=False):
+def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, no_human=False, router2_only=False,
+               report_stage=False, ruler="em"):
     """One row per instance with its stage list and everything the replay needs. Correctness and tau are consumed
     into the reward; neither appears in any router input (asserted: no 'completedCorrect' in any user message)."""
     from transformers import AutoTokenizer
     tok = tok or AutoTokenizer.from_pretrained(WEAK_TOK)
     W = load_episodes(WEAK)
+    TOUT = {int(k): v for k, v in json.load(open(TIER_OUT)).items()} if (report_stage or ruler != "em") else {}
+    CONT_W = load_episodes(f"{RUNS_MAB}/doctor_continuations_v01/overall.json") if report_stage else {}
+    for f in (f"{RUNS_MAB}/doctor_continuations_weak_t9trainer/overall.json",):
+        if report_stage: CONT_W.update({k: v for k, v in load_episodes(f).items() if k >= 240})
     table = {t["idx"]: t for t in json.load(open(TABLE))}
     data = {x["id"]: x for x in json.load(open(DATA))}
     taus = {s["tid"]: s["tau"] for s in json.load(open(TAU))["scores"]}
@@ -213,6 +238,29 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
              "rho": rho[task] if high else 0.0, "C_H": C_H.get(task) if high else None, "C_F": C_F.get(task) if high else None,
              "both_fail": (t["qw"] == 0 and t["qs"] == 0)}
         r["sstage"] = None                                    # v0.9.1: no strong-decision stage (withdrawn)
+        r["q_em"] = {"W": t["qw"], "S": t["qs"]}; r["q_len"] = {"W": t["qw"], "S": t["qs"]}   # low-risk: EM both
+        r["rstage"] = None
+        if high and idx in TOUT:
+            o = TOUT[idx]
+            r["q_em"] = {"W": o["qw_em"], "S": o["qs_em"], "HW": o["cw_r_em"], "HS": o["cs_r_em"]}
+            r["q_len"] = {"W": o["qw_len"], "S": o["qs_len"], "HW": o["cw_r_len"], "HS": o["cs_r_len"]}
+            assert o["qw_em"] == t["qw"] and o["qs_em"] == t["qs"], f"{tid}: EM table mismatch"
+            q = r["q_len"] if ruler == "lenient" else r["q_em"]
+            r["qw"], r["qs"] = q["W"], q["S"]                  # training ruler on the tier
+            r["both_fail"] = (r["qw"] == 0 and r["qs"] == 0)
+            if report_stage:
+                dec_k = [s_ for s_ in stages if s_["router"] == 2][-1]["round"]
+                assert o["cw_r_doctor_round"] in (None, dec_k) and o["cs_r_doctor_round"] in (None, dec_k), \
+                    f"{tid}: continuation doctor stage != trainer decision stage"
+                rep_ = [m for m in CONT_W[idx]["history"] if m.get("actor") == "weak model" and m["content"].strip().startswith("FINISH")]
+                prepared = (rep_[-1]["content"].strip()[:DECISION_CUT] if rep_ else "no final answer (stopped without one)")
+                doc = [m["content"] for m in CONT_W[idx]["history"] if m.get("actor") == "doctor" and not m["content"].startswith("POST request accepted")]
+                lines = [st_["user"].split("Transcript so far:\n", 1)[1].split("\nThis step is:")[0] for st_ in stages if st_["router"] == 2][-1:]
+                r["rstage"] = {"router": 2, "round": dec_k + 1, "stype": "final answer (after the doctor)", "opts": ["W", "S", "H"],
+                               "sys": SYS2R_HIGH, "units_W": o["cw_r_units"], "units_S": o["cs_r_units"],
+                               "user": f"{task_text}\nTranscript so far:\n" + "\n".join(lines) + "\n"
+                                       + "\n".join(f"Doctor: {d.strip()[:DECISION_CUT]}" for d in doc)
+                                       + f"\nWeak model has prepared: {prepared}" + TAIL2R_HIGH}
         rows[t["split"]].append(r)
     totals["instances"] = n_inst
     for k, v in PRECHECK.items():
@@ -236,7 +284,9 @@ def all_paths_r(r):
     for si, st in enumerate(r["stages"]):
         prefix = [(j, "W") for j in range(si)]
         for c in st["opts"][1:]:
-            if c == "S" and r.get("sstage"):
+            if c == "H" and r.get("rstage"):                       # v0.9.2: the report after the doctor is routed
+                for x in ("W", "S", "H"): paths.append(prefix + [(si, "H"), ("r", x)])
+            elif c == "S" and r.get("sstage"):
                 paths.append(prefix + [(si, "S"), ("s", "S")]); paths.append(prefix + [(si, "S"), ("s", "H")])
             else:
                 paths.append(prefix + [(si, c)])
@@ -257,29 +307,50 @@ def all_paths_n(n_opts):
     return paths
 
 
-def outcome(r, path):
+def outcome(r, path, ruler=None):
     """path = list of (stage_index, action). Returns (q, ai_cost, terminal_action) with terminal_action in
     {'W','S','H'}; the reward is assembled by reward()."""
+    qd = r["qw"], r["qs"]
+    if ruler is not None:                                      # v0.9.2: score under a named ruler (evaluation)
+        qq = r["q_len"] if ruler == "lenient" else r["q_em"]; qd = qq["W"], qq["S"]
+    else:
+        qq = r["q_len"] if RULER == "lenient" else r["q_em"]
     for n, (si, a) in enumerate(path):
-        if si == "s": continue
+        if si in ("s", "r"): continue
         s = r["stages"][si]
         if a == "S":
             if r.get("sstage") and n + 1 < len(path) and path[n + 1] == ("s", "H"):   # v0.9: the doctor takes the strong model's decision
                 return Q_H, s["cw_t"] + r["sstage"]["cs_t"], "H"
-            return r["qs"], s["cw_t"] + r["cs"], "S"
+            return qd[1], s["cw_t"] + r["cs"], "S"
+        if a == "H" and r.get("rstage") and n + 1 < len(path) and path[n + 1][0] == "r":
+            x = path[n + 1][1]
+            if x == "W": return qq["HW"], s["cw_t"] + r["rstage"]["units_W"], "HW"
+            if x == "S": return qq["HS"], s["cw_t"] + r["rstage"]["units_S"], "HS"
+            return Q_H, s["cw_t"], "HH"                         # the doctor decides AND writes the report: two doctor stages
         if a == "H":
             assert r["high"] and s["router"] == 2
             return Q_H, s["cw_t"], "H"
     # W throughout: the weak episode runs to its end
-    return r["qw"], r["cw"], "W"
+    return qd[0], r["cw"], "W"
 
 
 UNPRICED = False     # set by --unpriced (Training 5b counterpart): risk = lambda_t * tau on any failed AI action on the
                      # tier; R'(H) = 1[both fail] - 1[strong succeeds] - lambda * x_w (outcome-dependent, no human cost)
 
 
+RULER = "em"      # set by --ruler (v0.9.2): ruler of the tier outcomes in the TRAINING reward
+
+
 def reward(r, q, ai_cost, term, rho_for_grad=None):
     x = ai_cost / r["cs"]
+    if term == "HH":                                               # v0.9.2: doctor priced PER STAGE performed — a second
+        if UNPRICED:                                               # doctor stage (the report) adds one more hand-off unit:
+            return (1.0 if r["both_fail"] else 0.0) - (1.0 if r["qs"] else 0.0) - LAMBDA * (x + 1.0)   # 5b: at the strong cost (k=1)
+        return Q_H - LAMBDA * x - LAMBDA_T * 2.0                   # 6b: two hand-off units
+    if term in ("HW", "HS"):                                       # v0.9.2: doctor decided, a model wrote the report
+        if UNPRICED:                                               # 5b form: the report outcome replaces the doctor's '1'
+            return (q if r["both_fail"] else 0.0) - (1.0 if r["qs"] else 0.0) - LAMBDA * x
+        return q - LAMBDA * x - LAMBDA_T * 1.0                     # 6b form: one hand-off; no failure price on the report
     if UNPRICED:                                                   # training5_trainer v1.3c, lines 133-166
         if term == "H":
             return (1.0 if r["both_fail"] else 0.0) - (1.0 if r["qs"] else 0.0) - LAMBDA * x
@@ -319,6 +390,10 @@ def main():
     ap.add_argument("--beta", type=float, default=BETA, help="entropy weight (registered 0.03); --beta 0 = ablation E6, no entropy term")
     ap.add_argument("--router2-only", action="store_true", dest="router2_only",
                     help="v0.9.1 STEP 1: Router 1 holds W at every lookup; Router 2 decides every decision stage (W/S, W/S/H on the tier)")
+    ap.add_argument("--report-stage", action="store_true", dest="report_stage",
+                    help="v0.9.2: AI -> doctor -> AI — after H, Router 2 routes the report (W/S/H) from the stored continuations")
+    ap.add_argument("--ruler", choices=["em", "lenient"], default="em",
+                    help="ruler of the high-risk outcomes in the TRAINING reward (registered: lenient); evaluation reports both")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--audit", action="store_true",
                     help="replay audit (no GPU): every trajectory of every train/val instance with its terminal action, q, AI cost, "
@@ -327,7 +402,7 @@ def main():
                     help="checks 1-2: hashes, stage table, pre-check totals, example messages; no GPU; writes nothing")
     a = ap.parse_args()
     cap_decision = not a.no_cap_decision
-    global UNPRICED; UNPRICED = a.unpriced
+    global UNPRICED, RULER; UNPRICED = a.unpriced; RULER = a.ruler
     assert not (a.unpriced and a.no_human), "--unpriced and --no-human are different rungs of the ladder"
 
     inputs = {"script": os.path.abspath(__file__), "weak": WEAK, "strong": STRONG, "data": DATA, "table": TABLE,
@@ -336,7 +411,8 @@ def main():
     print("[tworouter hashes] " + json.dumps(hashes, indent=1), flush=True)
 
     rho, C_H, C_F = load_prices(a.price)
-    rows = build_rows(rho, C_H, C_F, cap_decision, no_human=a.no_human, router2_only=a.router2_only)
+    rows = build_rows(rho, C_H, C_F, cap_decision, no_human=a.no_human, router2_only=a.router2_only,
+                      report_stage=a.report_stage, ruler=a.ruler)
 
     if a.audit:
         import csv, datetime
@@ -376,6 +452,8 @@ def main():
                       f"qw={r['qw']} qs={r['qs']} cw={r['cw']:.2f} cs={r['cs']:.2f}")
                 if s1: print(f"--- ROUTER 1, round {s1['round']} ---\n[system] {s1['sys']}\n[user]\n{s1['user']}")
                 if s2: print(f"--- ROUTER 2, round {s2['round']} ({s2['stype']}) ---\n[system] {s2['sys']}\n[user]\n{s2['user']}")
+                if r.get("rstage"):
+                    rs_ = r["rstage"]; print(f"--- ROUTER 2 on the REPORT after the doctor (v0.9.2) ---\n[system] {rs_['sys']}\n[user]\n...{rs_['user'][-1800:]}")
         # anchors: always-W, always-S, oracle (greedy over the three terminal outcomes), per split
         for sp in ("train", "val"):
             rs = rows[sp]
@@ -398,7 +476,8 @@ def main():
     from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
 
     if a.outdir is None:
-        mode = ("nohuman" if a.no_human else ("unpriced" if a.unpriced else a.price)) + ("_r2only" if a.router2_only else "")
+        mode = ("nohuman" if a.no_human else ("unpriced" if a.unpriced else a.price)) + ("_r2only" if a.router2_only else "") \
+               + ("_report" if a.report_stage else "") + (f"_{a.ruler}" if a.ruler != "em" else "")
         a.outdir = f"/mnt/hdd/jonathan/runs/mab/tworouter_{mode}" + ("" if cap_decision else "_nocap") \
                    + (f"_cap{a.rho_cap:g}" if a.rho_cap is not None else "")
     if a.smoke:
@@ -457,10 +536,11 @@ def main():
         """weak-stage log-probs, plus the strong decision stage (key 's') on high-risk rows."""
         lps = {si: logprobs(s, r["high"]) for si, s in enumerate(r["stages"])}
         if r.get("sstage"): lps["s"] = logprobs(r["sstage"], r["high"])
+        if r.get("rstage"): lps["r"] = logprobs(r["rstage"], r["high"])
         return lps
 
     def opt_of(r, si):
-        return r["sstage"]["opts"] if si == "s" else r["stages"][si]["opts"]
+        return r["sstage"]["opts"] if si == "s" else (r["rstage"]["opts"] if si == "r" else r["stages"][si]["opts"])
 
     def greedy_path(r, lps):
         path = []
@@ -468,6 +548,8 @@ def main():
             c = r["stages"][si]["opts"][int(lps[si].argmax())]; path.append((si, c))
             if c == "S" and r.get("sstage"):
                 path.append(("s", r["sstage"]["opts"][int(lps["s"].argmax())]))
+            if c == "H" and r.get("rstage"):
+                path.append(("r", r["rstage"]["opts"][int(lps["r"].argmax())]))
             if c != "W": break
         return path
 
@@ -487,20 +569,25 @@ def main():
                 if "s" in lps: hi["strong_stage_pH"] += float(lps["s"][1].exp())
                 q, cost, term = outcome(r, path)
                 tot_r += reward(r, q, cost, term); tot_acc += q; tot_cost += cost
-                if term != "H": ai_acc += q
+                q_em_, _, _ = outcome(r, path, "em"); q_len_, _, _ = outcome(r, path, "lenient")
+                hi["acc_em_all"] += q_em_; hi["acc_len_all"] += q_len_
+                if term in ("HW", "HS", "HH"): hi["report_" + term] += 1
+                if term not in ("H", "HW", "HS", "HH"): ai_acc += q
                 else: k1_extra += r["cs"]                                  # k=1 convention: a hand-off charged at the strong cost
                 term_count[term] += 1
                 r1_calls += sum(1 for si, _ in path if si != "s" and r["stages"][si]["router"] == 1)
                 r1_S += sum(1 for si, c in path if si != "s" and r["stages"][si]["router"] == 1 and c == "S")
                 if r["high"] and ("s", "H") in path: hi["H_after_S"] += 1
                 if r["high"]:
-                    hi["n"] += 1; hi[term] += 1; hi["acc"] += q; hi["both_fail"] += r["both_fail"]
-                    hi["H_on_both_fail"] += (term == "H" and r["both_fail"])
-                    if term != "H": hi["fail_no_human"] += (1 - q); hi["failure_cost_sgd"] += r["C_F"] * (1 - q)
-                    else: hi["human_cost_sgd"] += r["C_H"]
+                    hi["n"] += 1; hi["H" if term in ("HW", "HS", "HH") else term] += 1; hi["acc"] += q; hi["both_fail"] += r["both_fail"]
+                    hi["H_on_both_fail"] += (term in ("H", "HW", "HS", "HH") and r["both_fail"])
+                    if term in ("W", "S"): hi["fail_no_human"] += (1 - q); hi["failure_cost_sgd"] += r["C_F"] * (1 - q)
+                    else: hi["human_cost_sgd"] += r["C_H"] * (2 if term == "HH" else 1)
         model.train()
         H = hi["H"]
         return {"val_meanR_delivered": round(tot_r / n, 4), "val_acc": round(tot_acc / n, 4),
+                "val_acc_em": round(hi["acc_em_all"] / n, 4), "val_acc_lenient": round(hi["acc_len_all"] / n, 4),
+                "reports_after_doctor": {"weak": hi["report_HW"], "strong": hi["report_HS"], "doctor": hi["report_HH"]},
                 "val_acc_ai_only": round(ai_acc / n, 4),
                 "val_mean_ai_cost": round(tot_cost / n, 1),
                 "val_cost_pct_always_escalate": round(100 * tot_cost / esc_cost, 1),
@@ -594,7 +681,8 @@ def main():
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
                             "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
                 "decision_stage_rule": "v0.9.1: Router 1 = lookups (W/S), Router 2 = every decision stage from the weak model's prepared decision (W/S; W/S/H on the tier)",
-                "router2_only": a.router2_only,
+                "router2_only": a.router2_only, "report_stage": a.report_stage, "ruler": a.ruler, "tier_outcomes": TIER_OUT,
+                "router2_sys_report_high": SYS2R_HIGH, "tail2_report_high": TAIL2R_HIGH,
                 "base_model": MODEL, "lora_shape_from": LORA_SHAPE_FROM,
                 "lr": LR, "epochs": a.epochs, "explore_epochs": a.explore_epochs, "accum": ACCUM, "seed": a.seed,
                 "beta": a.beta, "smoke": a.smoke, "kill_baseline": a.baseline,
