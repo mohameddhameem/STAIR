@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_trainer.py — VERSION: v0.8.2 2026-11-30 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# tworouter_trainer.py — VERSION: v0.9 2026-12-02 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# v0.9 DELTA (Jonathan 2 Dec 13:50, the rule aligned earlier): "Router 2 decides EVERY decision stage; on high-risk
+#   instances the doctor is a choice — whichever model did the lookups." v0.4-v0.8.2 ended the instance when the task
+#   was escalated (strong redoes it, its answer final), so H was reachable only if Router 1 kept W at every lookup.
+#   Now, on a high-risk instance, every S (at a lookup or at the weak decision stage) leads to ONE more Router 2 stage:
+#   the strong model's own first decision stage from its stored episode (or "no decision" if it never reaches one),
+#   options S (the strong model's decision goes through: q_s, cost c_w,t + c_s) or H (the doctor takes it: Q_H, cost
+#   c_w,t + c_s,t_dec, the strong model's cost up to that stage). W is not offered there (no stored record of the weak
+#   model deciding after the strong model's lookups). Low-risk instances and --no-human are unchanged.
 # "Two-router stage-level routing on MedAgentBench: Router 1 at every information lookup (W/S),
 #  Router 2 at every decision stage (W/S/H)."
 #
@@ -60,7 +68,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.8.2 2026-11-30 (--beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.9 2026-12-02 (every decision stage routed by Router 2, H on the tier whichever model did the lookups; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -106,16 +114,25 @@ SYS2_HIGH = (SYS2_HEAD + ("the task is escalated to {strong}, which redoes the t
 TAIL1  = "\nThis step is: information lookup\nOptions:\nW) The weak model carries on\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
 TAIL2_LOW  = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
 TAIL2_HIGH = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nH) Escalate the decision to a doctor\nAnswer with a single letter: W, S or H."
+# v0.9: Router 2 on the STRONG model's decision (high-risk only; the task was escalated earlier). For Jonathan's review.
+SYS2S_HIGH = ("You route a medical record-system task one step at a time. The task has been escalated to {strong}; the "
+              "transcript so far is shown below, ending with the decision it has prepared - an order to write to the "
+              "record, or its final answer. The decision has not been carried out yet. Decide which one happens: the "
+              "strong model's decision goes through, or the decision is escalated to a doctor. This decision is high-risk: "
+              "a wrong order or answer that reaches the patient costs far more than a doctor's time, and a doctor's time "
+              "costs more than either model. ").format(strong=STRONG_NAME) + OBJ + " " + BASED
+TAIL2S_HIGH = "\nOptions:\nS) The strong model's decision goes through\nH) Escalate the decision to a doctor\nAnswer with a single letter: S or H."
 
 
 def _prompt_selfcheck():
-    for s in (SYS1, SYS2_LOW, SYS2_HIGH):
+    for s in (SYS1, SYS2_LOW, SYS2_HIGH, SYS2S_HIGH):
         assert OBJ in s and BASED in s, "objective / based-on sentence drifted"
         for banned in ("Routing principles", "only when needed", "only when", "Weigh that", "(1)", "(2)", "(3)", "cheap)", "expensive)"):
             assert banned not in s, f"banned (principle-flavored) phrase: {banned}"
     assert "doctor" not in SYS2_LOW and "doctor" in SYS2_HIGH
     assert TAIL2_HIGH.count("\n") == TAIL2_LOW.count("\n") + 1, "H adds exactly one option line"
     assert "H) Escalate the decision to a doctor" in TAIL2_HIGH and "H)" not in TAIL2_LOW and "H)" not in TAIL1
+    assert "W)" not in TAIL2S_HIGH and "H) Escalate the decision to a doctor" in TAIL2S_HIGH and "doctor" in SYS2S_HIGH
     print("[tworouter prompt] self-check OK", flush=True)
 _prompt_selfcheck()
 
@@ -154,7 +171,7 @@ def walk(rec):
     return out
 
 
-def weak_costs_by_round(rec, tok):
+def weak_costs_by_round(rec, tok, params_b=7.0):
     """Cumulative weak cost (AgentTTS units) after each agent round, with training1_build_table.py's accounting:
     prompt tokens = tokens of all prior turns concatenated without separators; generated = tokens of the agent turn."""
     from stair_common import cost as C
@@ -162,7 +179,7 @@ def weak_costs_by_round(rec, tok):
     for m in rec["history"]:
         if m["role"] == "agent":
             n_in += len(tok.encode(ctx)); n_out += len(tok.encode(m["content"]))
-            cum.append(C.units(7.0, n_in, n_out))
+            cum.append(C.units(params_b, n_in, n_out))
         ctx += m["content"]
     return cum
 
@@ -221,7 +238,7 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
     into the reward; neither appears in any router input (asserted: no 'completedCorrect' in any user message)."""
     from transformers import AutoTokenizer
     tok = tok or AutoTokenizer.from_pretrained(WEAK_TOK)
-    W = load_episodes(WEAK)
+    W = load_episodes(WEAK); S_EP = load_episodes(STRONG)
     table = {t["idx"]: t for t in json.load(open(TABLE))}
     data = {x["id"]: x for x in json.load(open(DATA))}
     taus = {s["tid"]: s["tau"] for s in json.load(open(TAU))["scores"]}
@@ -248,6 +265,7 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
                 s["user"] = s["user"] + (TAIL2_HIGH if high else TAIL2_LOW)
             else:
                 s["sys"] = SYS1
+            s["opts"] = ["W", "S", "H"] if (s["router"] == 2 and high) else ["W", "S"]
         dec = [s for s in stages if s["router"] == 2]
         if high:
             assert task in rho, f"no price for {task}"
@@ -256,6 +274,7 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
              "qw": t["qw"], "qs": t["qs"], "cw": t["cw"], "cs": t["cs"], "stages": stages,
              "rho": rho[task] if high else 0.0, "C_H": C_H.get(task) if high else None, "C_F": C_F.get(task) if high else None,
              "both_fail": (t["qw"] == 0 and t["qs"] == 0)}
+        r["sstage"] = strong_decision_stage(S_EP[idx], task_text, tok, t["cs"]) if high else None
         rows[t["split"]].append(r)
     totals["instances"] = n_inst
     for k, v in PRECHECK.items():
@@ -269,6 +288,43 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
         print(f"[tworouter] {sp}: n={len(rs)}  router1 calls={n1}  router2 calls={n2} (of which no-decision={ncap})  "
               f"high-tier={len(hi)}  both-fail on high tier={sum(r['both_fail'] for r in hi)}", flush=True)
     return rows
+
+
+def strong_decision_stage(rec, task_text, tok, cs_table):
+    """v0.9: the Router 2 stage on the STRONG model's own first decision (POST/FINISH) in its stored episode, or the
+    'no decision' stage if it never reaches one. Options S / H. cs_t = strong cost up to and including that round."""
+    scum = weak_costs_by_round(rec, tok, params_b=72.0)
+    assert abs(scum[-1] - cs_table) < 0.006, f"strong c_s,T {scum[-1]:.4f} != table c_s {cs_table:.4f}"
+    lines = []
+    for k, action, reply in walk(rec):
+        st = stage_type(action)
+        if st == "information lookup":
+            lines.append(fmt_round(k, action, reply, actor="strong model")); continue
+        if st in ("order decision", "final answer"):
+            prepared = f"Round {k} — strong model has prepared: {action.strip()[:DECISION_CUT]}"
+            return {"router": 2, "round": k, "stype": st, "opts": ["S", "H"], "sys": SYS2S_HIGH, "cs_t": scum[k - 1],
+                    "user": f"{task_text}\nTranscript so far:\n" + "\n".join(lines + [prepared]) + f"\nThis step is: {st}" + TAIL2S_HIGH}
+        break
+    k = len(scum)
+    prepared = f"After round {k} — strong model has prepared: no decision (stopped without an order or a final answer)"
+    return {"router": 2, "round": k, "stype": "no decision", "opts": ["S", "H"], "sys": SYS2S_HIGH, "cs_t": scum[-1],
+            "user": f"{task_text}\nTranscript so far:\n" + "\n".join(lines + [prepared]) + "\nThis step is: no decision" + TAIL2S_HIGH}
+
+
+def all_paths_r(r):
+    """v0.9: every distinct trajectory of instance r. Weak stages: stop with S or H (where offered) or carry on with W;
+    W throughout ends with the weak episode. On a high-risk instance every S is followed by the strong decision stage
+    ('s', 'S' | 'H'). Paths are lists of (stage_index, action); the strong stage is keyed 's'."""
+    paths = []
+    for si, st in enumerate(r["stages"]):
+        prefix = [(j, "W") for j in range(si)]
+        for c in st["opts"][1:]:
+            if c == "S" and r.get("sstage"):
+                paths.append(prefix + [(si, "S"), ("s", "S")]); paths.append(prefix + [(si, "S"), ("s", "H")])
+            else:
+                paths.append(prefix + [(si, c)])
+    paths.append([(j, "W") for j in range(len(r["stages"]))])
+    return paths
 
 
 # ---- trajectory outcome: the Training 6 reward on the delivered path ---------------------------------------------
@@ -287,9 +343,12 @@ def all_paths_n(n_opts):
 def outcome(r, path):
     """path = list of (stage_index, action). Returns (q, ai_cost, terminal_action) with terminal_action in
     {'W','S','H'}; the reward is assembled by reward()."""
-    for si, a in path:
+    for n, (si, a) in enumerate(path):
+        if si == "s": continue
         s = r["stages"][si]
         if a == "S":
+            if r.get("sstage") and n + 1 < len(path) and path[n + 1] == ("s", "H"):   # v0.9: the doctor takes the strong model's decision
+                return Q_H, s["cw_t"] + r["sstage"]["cs_t"], "H"
             return r["qs"], s["cw_t"] + r["cs"], "S"
         if a == "H":
             assert r["high"] and s["router"] == 2
@@ -370,14 +429,13 @@ def main():
             w = csv.writer(f); w.writerow(cols)
             for sp in ("train", "val"):
                 for r in rows[sp]:
-                    n_opts = [3 if (s_["router"] == 2 and r["high"]) else 2 for s_ in r["stages"]]
                     show = r["task"] not in shown; shown.add(r["task"])
                     if show: print(f"\n### {r['tid']} split={sp} tau={r['tau']} high={r['high']} stages={len(r['stages'])} qw={r['qw']} qs={r['qs']} cw={r['cw']} cs={r['cs']}")
                     if show: print("  path | stop | router | step type | terminal | q | ai_cost | x | R'(full) | R'(cap15)")
-                    for path in all_paths_n(n_opts):
+                    for path in all_paths_r(r):
                         q, cost, term = outcome(r, path)
                         R_full = reward(r, q, cost, term); R_cap = reward(r, q, cost, term, rho_for_grad=15.0)
-                        si = path[-1][0]; st = r["stages"][si]
+                        si = [x for x, _ in path if x != "s"][-1]; st = r["stages"][si]
                         label = "".join(c for _, c in path)
                         row = [r["tid"], sp, r["task"], r["tau"], int(r["high"]), len(r["stages"]), r["qw"], r["qs"], r["cw"], r["cs"],
                                label, si + 1, st["router"], st["stype"], term, q, round(cost, 2), round(cost / r["cs"], 4),
@@ -399,6 +457,8 @@ def main():
                       f"qw={r['qw']} qs={r['qs']} cw={r['cw']:.2f} cs={r['cs']:.2f}")
                 if s1: print(f"--- ROUTER 1, round {s1['round']} ---\n[system] {s1['sys']}\n[user]\n{s1['user']}")
                 if s2: print(f"--- ROUTER 2, round {s2['round']} ({s2['stype']}) ---\n[system] {s2['sys']}\n[user]\n{s2['user']}")
+                if r.get("sstage"):
+                    ss = r["sstage"]; print(f"--- ROUTER 2 on the STRONG decision (v0.9), round {ss['round']} ({ss['stype']}) ---\n[system] {ss['sys']}\n[user]\n{ss['user'][-1500:]}")
         # anchors: always-W, always-S, oracle (greedy over the three terminal outcomes), per split
         for sp in ("train", "val"):
             rs = rows[sp]
@@ -470,17 +530,25 @@ def main():
         ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt")
         if not torch.is_tensor(ids): ids = ids["input_ids"]
         out = model(input_ids=ids.to("cuda"), logits_to_keep=1).logits[0, -1]
-        allow_h = (stage["router"] == 2 and high)
-        logits = [out[idW], out[idS]] + ([out[idH]] if allow_h else [])
+        idx_of = {"W": idW, "S": idS, "H": idH}
+        logits = [out[idx_of[c]] for c in stage["opts"]]          # v0.9: options listed per stage
         return torch.log_softmax(torch.stack(logits), 0)
 
     def stage_lps(r):
-        return [logprobs(s, r["high"]) for s in r["stages"]]
+        """weak-stage log-probs, plus the strong decision stage (key 's') on high-risk rows."""
+        lps = {si: logprobs(s, r["high"]) for si, s in enumerate(r["stages"])}
+        if r.get("sstage"): lps["s"] = logprobs(r["sstage"], r["high"])
+        return lps
+
+    def opt_of(r, si):
+        return r["sstage"]["opts"] if si == "s" else r["stages"][si]["opts"]
 
     def greedy_path(r, lps):
         path = []
-        for si, lp in enumerate(lps):
-            c = ACT[int(lp.argmax())]; path.append((si, c))
+        for si in range(len(r["stages"])):
+            c = r["stages"][si]["opts"][int(lps[si].argmax())]; path.append((si, c))
+            if c == "S" and r.get("sstage"):
+                path.append(("s", r["sstage"]["opts"][int(lps["s"].argmax())]))
             if c != "W": break
         return path
 
@@ -495,14 +563,16 @@ def main():
         with torch.no_grad():
             for r in vrows:
                 lps = stage_lps(r); path = greedy_path(r, lps)
-                for st, lp in zip(r["stages"], lps): pw[st["router"]].append(float(lp[0].exp()))
+                for si, st in enumerate(r["stages"]): pw[st["router"]].append(float(lps[si][0].exp()))
+                if "s" in lps: hi["strong_stage_pH"] += float(lps["s"][1].exp())
                 q, cost, term = outcome(r, path)
                 tot_r += reward(r, q, cost, term); tot_acc += q; tot_cost += cost
                 if term != "H": ai_acc += q
                 else: k1_extra += r["cs"]                                  # k=1 convention: a hand-off charged at the strong cost
                 term_count[term] += 1
-                r1_calls += sum(1 for si, _ in path if r["stages"][si]["router"] == 1)
-                r1_S += sum(1 for si, c in path if r["stages"][si]["router"] == 1 and c == "S")
+                r1_calls += sum(1 for si, _ in path if si != "s" and r["stages"][si]["router"] == 1)
+                r1_S += sum(1 for si, c in path if si != "s" and r["stages"][si]["router"] == 1 and c == "S")
+                if r["high"] and ("s", "H") in path: hi["H_after_S"] += 1
                 if r["high"]:
                     hi["n"] += 1; hi[term] += 1; hi["acc"] += q; hi["both_fail"] += r["both_fail"]
                     hi["H_on_both_fail"] += (term == "H" and r["both_fail"])
@@ -522,7 +592,8 @@ def main():
                               "acc": (round(hi["acc"] / hi["n"], 4) if hi["n"] else None),
                               "H_precision": (round(hi["H_on_both_fail"] / H, 4) if H else None),
                               "H_recall": (round(hi["H_on_both_fail"] / hi["both_fail"], 4) if hi["both_fail"] else None),
-                              "fail_with_no_human": hi["fail_no_human"],
+                              "fail_with_no_human": hi["fail_no_human"], "to_doctor_after_escalation": hi["H_after_S"],
+                              "mean_pH_strong_stage": (round(hi["strong_stage_pH"] / hi["n"], 4) if hi["n"] else None),
                               "human_cost_sgd": round(hi["human_cost_sgd"], 2), "failure_cost_sgd": round(hi["failure_cost_sgd"], 2)}}
 
     ev0 = evaluate(rows["val"])
@@ -547,14 +618,13 @@ def main():
             #   J(r) = sum_paths  prod_{(i,c) in path} p_i(c)  *  R(path)      (<= 2n+1 paths, outcomes all stored)
             # Gradient flows through the stage probabilities exactly; the W-to-the-end path and S-at-call-1 are
             # weighed by their true rewards, not by a group-mean baseline over paths of unequal shape.
-            n_opts = [len(lp) for lp in lps]
             J = 0.0
-            for path in all_paths_n(n_opts):
+            for path in all_paths_r(r):                           # v0.9: includes the strong decision stage on the tier
                 q, cost, term = outcome(r, path)
                 R = reward(r, q, cost, term, rho_for_grad=a.rho_cap)
-                logpi = sum(lps[si][ACT.index(c)] for si, c in path)
+                logpi = sum(lps[si][opt_of(r, si).index(c)] for si, c in path)
                 J = J + torch.exp(logpi) * R
-            ent = sum(-(lp.exp() * lp).sum() for lp in lps) / len(lps)
+            ent = sum(-(lp.exp() * lp).sum() for lp in lps.values()) / len(lps)
             loss = (-J - a.beta * ent) / ACCUM
             if not torch.isfinite(loss):
                 print(f"skipped non-finite loss (epoch {ep}, row {k})", flush=True); continue
@@ -588,10 +658,15 @@ def main():
     with torch.no_grad(), open(os.path.join(a.outdir, "val_stage_scores.jsonl"), "w") as fv:
         for r in rows["val"]:
             for si, s in enumerate(r["stages"]):
-                pr = logprobs(s, r["high"]).exp().tolist()
+                pr = dict(zip(s["opts"], logprobs(s, r["high"]).exp().tolist()))
                 fv.write(json.dumps({"idx": r["idx"], "tid": r["tid"], "stage": si, "router": s["router"], "round": s["round"],
-                                     "stype": s["stype"], "high": r["high"], "pW": round(pr[0], 6), "pS": round(pr[1], 6),
-                                     "pH": (round(pr[2], 6) if len(pr) == 3 else None)}) + "\n")
+                                     "stype": s["stype"], "high": r["high"], "pW": round(pr["W"], 6), "pS": round(pr["S"], 6),
+                                     "pH": (round(pr["H"], 6) if "H" in pr else None)}) + "\n")
+            if r.get("sstage"):
+                s = r["sstage"]; pr = dict(zip(s["opts"], logprobs(s, r["high"]).exp().tolist()))
+                fv.write(json.dumps({"idx": r["idx"], "tid": r["tid"], "stage": "s", "router": 2, "round": s["round"],
+                                     "stype": "strong " + s["stype"], "high": r["high"], "pW": None, "pS": round(pr["S"], 6),
+                                     "pH": round(pr["H"], 6)}) + "\n")
     manifest = {"stage": "tworouter", "version": VERSION, "inputs": inputs, "sha256": hashes,
                 "price_setting": a.price, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F,
                 "lambda": LAMBDA, "lambda_t": LAMBDA_T, "Q_H": Q_H, "tau_gate": TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
@@ -600,7 +675,9 @@ def main():
                 "objective": "All-Paths (Reward): maximise the expected reward over all paths of the instance, J = sum_paths prod p * R (<= 2n+1 paths, outcomes stored), plus entropy BETA; no sampling, no baseline, no warm-up",
                 "reward": "Training 6 form (priced) / Training 5b form (--unpriced) / Training 1 form (--no-human) on the path outcome",
                 "prompts": {"router1_sys": SYS1, "router2_sys_low": SYS2_LOW, "router2_sys_high": SYS2_HIGH,
-                            "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
+                            "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH,
+                            "router2_sys_strong_high": SYS2S_HIGH, "tail2_strong_high": TAIL2S_HIGH},
+                "decision_stage_rule": "v0.9: every decision stage routed by Router 2; on the tier every S is followed by the strong model's decision stage (S / H)",
                 "base_model": MODEL, "lora_shape_from": LORA_SHAPE_FROM,
                 "lr": LR, "epochs": a.epochs, "explore_epochs": a.explore_epochs, "accum": ACCUM, "seed": a.seed,
                 "beta": a.beta, "smoke": a.smoke, "kill_baseline": a.baseline,
