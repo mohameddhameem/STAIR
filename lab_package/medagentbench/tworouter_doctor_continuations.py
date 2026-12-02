@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.6 (1 Dec 2026; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.7 (2 Dec 2026; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -97,13 +97,18 @@ def main():
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--model", default=MODEL, help="served model name (weak run: Qwen/Qwen2.5-7B-Instruct; strong run: Qwen/Qwen2.5-72B-Instruct-AWQ)")
     ap.add_argument("--actor", default="weak model", help="actor tag for the continuing model's turns")
+    ap.add_argument("--doctor-stage", default="first", choices=["first", "trainer"], dest="doctor_stage",
+                    help="first = the first decision stage incl. order attempts embedded in a lookup (v0.6 behaviour); trainer = the "
+                         "trainer's decision stage (tworouter_trainer.stage_type: an embedded attempt counts as a lookup), i.e. for "
+                         "task 9 the END of the weak attempt, as for task 5")
+    ap.add_argument("--tasks", default="5,9", help="comma list of tasks to generate (5, 9)")
     ap.add_argument("--split", default="all", choices=["all", "test", "calibval"], help="test = the 30 high-risk instances of the 150 held-out test (the board); calibval = the other 30")
     a = ap.parse_args()
     MODEL = a.model
     W = load_eps(WEAK); data = json.load(open(DATA)); case = {c["id"]: c for c in data}
     utils, refsol = load_refsol()
     ACTOR = a.actor
-    idxs = list(range(120, 150)) + list(range(240, 270))
+    idxs = [i for i in list(range(120, 150)) + list(range(240, 270)) if str(5 if i < 240 else 9) in a.tasks.split(",")]
     if a.split != "all":
         T = {t["idx"]: t["split"] for t in json.load(open("/mnt/hdd/jonathan/runs/mab/training1_table.json"))}
         idxs = [i for i in idxs if (T[i] == "test") == (a.split == "test")]
@@ -115,7 +120,11 @@ def main():
     results = []; t0 = time.time()
     for i in idxs:
         rec = W[i]; task = 5 if i < 240 else 9; cid = data[i]["id"]; rs = walk(rec)
-        k = next((k for k, act, _ in rs if decision_kind(act)), None)     # doctor's stage: first decision stage
+        if a.doctor_stage == "trainer":                                    # v0.7: trainer's decision stage
+            # same rule as tworouter_trainer.stage_type (copied: the trainer imports torch, this script runs without it)
+            k = next((k for k, act, _ in rs if act.strip().startswith(("POST", "FINISH"))), None)
+        else:
+            k = next((k for k, act, _ in rs if decision_kind(act)), None)     # doctor's stage: first decision stage
         # prefix = history up to (not including) the agent turn of round k; task 5 (no decision): the whole attempt
         h = rec["history"]; agent_pos = [p for p, m in enumerate(h) if m["role"] == "agent"]
         cut = agent_pos[k - 1] if k else len(h)
@@ -137,7 +146,7 @@ def main():
                         "n_orders": len(orders), "continuation_rounds": rounds, "usage": usage})
         print(f"{cid}: {status_full}  rounds after doctor {rounds}  ({time.time()-t0:.0f}s)", flush=True)
     if a.dry_run: return
-    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
+    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "doctor_stage": a.doctor_stage, "tasks": a.tasks, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
            "weak": WEAK, "model": MODEL, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "max_round_after": MAX_ROUND_AFTER,
            "doctor_note_order": DOCTOR_NOTE_ORDER, "doctor_note_no_order": DOCTOR_NOTE_NO_ORDER, "n": len(results), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     json.dump({"custom": {"raw_results": results}, "manifest": man}, open(f"{a.outdir}/overall.json", "w"))
