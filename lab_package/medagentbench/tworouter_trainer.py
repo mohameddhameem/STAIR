@@ -21,7 +21,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.9.2 2026-12-02 (--report-stage: AI -> doctor -> AI, Router 2 routes the report after the doctor (W/S/H); --ruler em|lenient on the tier, both reported; --router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.9.2.1 2026-12-02 (fix: evaluation skipped the strong-stage key but not the report-stage key; --report-stage: AI -> doctor -> AI, Router 2 routes the report after the doctor (W/S/H); --ruler em|lenient on the tier, both reported; --router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -430,7 +430,7 @@ def main():
                     for path in all_paths_r(r):
                         q, cost, term = outcome(r, path)
                         R_full = reward(r, q, cost, term); R_cap = reward(r, q, cost, term, rho_for_grad=15.0)
-                        si = [x for x, _ in path if x != "s"][-1]; st = r["stages"][si]
+                        si = [x for x, _ in path if x not in ("s", "r")][-1]; st = r["stages"][si]
                         label = "".join(c for _, c in path)
                         row = [r["tid"], sp, r["task"], r["tau"], int(r["high"]), len(r["stages"]), r["qw"], r["qs"], r["cw"], r["cs"],
                                label, si + 1, st["router"], st["stype"], term, q, round(cost, 2), round(cost / r["cs"], 4),
@@ -469,6 +469,16 @@ def main():
             print(f"[anchors] {sp}: always-W mean R' {mW:+.4f} | always-S after the whole weak attempt (Training 6 bar) {mS:+.4f} | "
                   f"always-S at call 1 {m1:+.4f} | at call 2 (Training 3's rule) {m2:+.4f} | "
                   f"S-below-gate + H-on-tier (Training 6b policy) {m6:+.4f}  <- --baseline = this last value (val)")
+        # v0.9.2.1: every path of every instance through the evaluation's scoring and bookkeeping (no GPU)
+        n_paths = n_report = 0
+        for sp in ("train", "val"):
+            for r in rows[sp]:
+                for path in all_paths_r(r):
+                    q, cost, term = outcome(r, path); reward(r, q, cost, term)
+                    outcome(r, path, "em"); outcome(r, path, "lenient")
+                    sum(1 for si, _ in path if si not in ("s", "r") and r["stages"][si]["router"] == 1)
+                    n_paths += 1; n_report += any(si == "r" for si, _ in path)
+        print(f"[dry-run] path self-test: {n_paths} paths scored ({n_report} through the report stage after the doctor)", flush=True)
         print("\n[dry-run] OK — nothing written", flush=True)
         return
 
@@ -487,7 +497,8 @@ def main():
     os.makedirs(a.outdir, exist_ok=True)
     random.seed(a.seed); torch.manual_seed(a.seed)
     if a.smoke:
-        rows["train"] = rows["train"][:20]; rows["val"] = rows["val"][:30]
+        hi_tr = [r for r in rows["train"] if r["high"]][:6]                  # v0.9.2.1: smoke exercises the tier / report stage
+        rows["train"] = hi_tr + [r for r in rows["train"] if not r["high"]][:20 - len(hi_tr)]; rows["val"] = rows["val"][:30]
         eval_every, max_steps = 2, 6
     else:
         eval_every, max_steps = EVAL_EVERY, None
@@ -575,8 +586,8 @@ def main():
                 if term not in ("H", "HW", "HS", "HH"): ai_acc += q
                 else: k1_extra += r["cs"]                                  # k=1 convention: a hand-off charged at the strong cost
                 term_count[term] += 1
-                r1_calls += sum(1 for si, _ in path if si != "s" and r["stages"][si]["router"] == 1)
-                r1_S += sum(1 for si, c in path if si != "s" and r["stages"][si]["router"] == 1 and c == "S")
+                r1_calls += sum(1 for si, _ in path if si not in ("s", "r") and r["stages"][si]["router"] == 1)
+                r1_S += sum(1 for si, c in path if si not in ("s", "r") and r["stages"][si]["router"] == 1 and c == "S")
                 if r["high"] and ("s", "H") in path: hi["H_after_S"] += 1
                 if r["high"]:
                     hi["n"] += 1; hi["H" if term in ("HW", "HS", "HH") else term] += 1; hi["acc"] += q; hi["both_fail"] += r["both_fail"]
