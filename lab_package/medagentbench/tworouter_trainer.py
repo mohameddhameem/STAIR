@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # =============================================================================
 # tworouter_trainer.py — VERSION: v0.9 2026-12-02 (DRAFT for Jonathan's line-by-line review; NOT yet run)
+# v0.9.4 DELTA (Jonathan 2 Dec 15:20-15:23): Router 2 uses ONE standard prompt; the option list depends only on risk,
+#   with Jonathan's wording — low risk: "W) The weak model's answer goes through / S) The strong model writes the answer";
+#   high risk: the same plus "H) Human doctor". The report after the doctor (AI -> doctor -> AI is what is tested; AI ->
+#   doctor -> doctor is done) uses the standard prompt with the W / S options — the special report prompt is withdrawn.
 # v0.9.3 DELTA (Jonathan 2 Dec 15:17-15:18): the report after the doctor is NOT a decision stage — the clinical
 #   decision (order / no order) is the doctor's; later stages, the report included, get W / S only. The "doctor writes the
 #   report too" option (AI -> doctor -> doctor, already tested) and its per-stage doctor price are removed: every doctor
@@ -26,7 +30,7 @@
 import os, sys, json, time, random, argparse, hashlib, collections
 import torch
 
-VERSION = "tworouter_trainer v0.9.3 2026-12-02 (report after the doctor W / S only — every doctor path AI -> doctor -> AI; fix: evaluation skipped the strong-stage key but not the report-stage key; --report-stage: AI -> doctor -> AI, Router 2 routes the report after the doctor (W/S/H); --ruler em|lenient on the tier, both reported; --router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
+VERSION = "tworouter_trainer v0.9.4 2026-12-02 (Router 2 option wording per Jonathan, one standard prompt, report after the doctor W / S on the standard prompt; report after the doctor W / S only — every doctor path AI -> doctor -> AI; fix: evaluation skipped the strong-stage key but not the report-stage key; --report-stage: AI -> doctor -> AI, Router 2 routes the report after the doctor (W/S/H); --ruler em|lenient on the tier, both reported; --router2-only: Router 1 holds W at every lookup, Router 2 decides every decision stage from the weak model's prepared decision; --beta flag, default 0.03 unchanged; recipe named All-Paths (Reward) = maximise the expected reward over all paths; same code as v0.8 — fix for the credit-assignment collapse diagnosed 29 Nov; --unpriced: Training 5b counterpart — lambda_t*tau risk, outcome-dependent H, k=1 cost readout; eval prints AI-only accuracy and cost as % of always-escalate (board convention); --no-human: risk-free W/S run, Training 1 counterpart; --audit replay table; all_paths_n at module level; warm-up samples uniformly over trajectories, not per stage — found in Jonathan's line read; mean_pW per router in eval; per-adapter update-norm check after training; Training-6b-policy anchor = kill bar; c_w,T tolerance 0.006 — table stores 2 dp; escalation-rule sentence removed from SYS2_HIGH, kept on file as ablation E5b; {actor} slot in transcript lines; Router 2 system wording per Jonathan 22:15; two LoRA routers on one base; stage replay of WeakPilot7B_run1; trajectory GRPO A1; cap-decision amendment default on)"
 
 MAB     = "/mnt/hdd/jonathan/medagentbench"
 WEAK    = f"{MAB}/outputs/WeakPilot7B_run1/qwen2.5-7b-local/medagentbench-std/overall.json"
@@ -50,15 +54,6 @@ REPLY_CUT = 600          # registered rule (tworouter_check: 61/61 weak, 321/321
 DECISION_CUT = 600       # same cut on the prepared order / final answer text
 ROUND_CAP = 8            # MedAgentBench agent round limit
 
-# ---- v0.9.2 report stage after the doctor (for Jonathan's review) ---------------------------------------------
-_SYS2R_HEAD = ("You route a medical record-system task one step at a time. The weak model {weak} is working on it, and a "
-              "doctor has already made the order decision for this patient; the transcript so far is shown below, ending "
-              "with the final answer the weak model has prepared. The answer has not been submitted yet. Decide which one "
-              "happens: the weak model's answer goes through, or {strong} writes the final answer instead. "
-              ).format(weak=WEAK_NAME, strong=STRONG_NAME)
-TAIL2R_HIGH = ("\nThis step is: final answer\nOptions:\nW) The weak model's answer goes through\nS) The strong model writes "
-               "the answer\nAnswer with a single letter: W or S.")
-
 # ---- pre-registration check totals (runs/mab/tworouter_check_28Nov2026.txt) asserted in --dry-run -------------
 PRECHECK = {"instances": 300, "information lookup": 1439, "order decision": 60, "final answer": 131, "other": 8}
 
@@ -80,21 +75,19 @@ SYS2_HIGH = (SYS2_HEAD + ("the task is escalated to {strong}, which redoes the t
              "escalated to a doctor. This decision is high-risk: a wrong order or answer that reaches the patient costs "
              "far more than a doctor's time, and a doctor's time costs more than either model. ").format(strong=STRONG_NAME)
              + OBJ + " " + BASED)
-SYS2R_HIGH = _SYS2R_HEAD + OBJ + " " + BASED
 TAIL1  = "\nThis step is: information lookup\nOptions:\nW) The weak model carries on\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
-TAIL2_LOW  = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nAnswer with a single letter: W or S."
-TAIL2_HIGH = "\nOptions:\nW) The weak model's decision goes through\nS) Escalate the task to the strong model\nH) Escalate the decision to a doctor\nAnswer with a single letter: W, S or H."
+TAIL2_LOW  = "\nOptions:\nW) The weak model's answer goes through\nS) The strong model writes the answer\nAnswer with a single letter: W or S."
+TAIL2_HIGH = "\nOptions:\nW) The weak model's answer goes through\nS) The strong model writes the answer\nH) Human doctor\nAnswer with a single letter: W, S or H."
 
 
 def _prompt_selfcheck():
-    for s in (SYS1, SYS2_LOW, SYS2_HIGH, SYS2R_HIGH):
+    for s in (SYS1, SYS2_LOW, SYS2_HIGH):
         assert OBJ in s and BASED in s, "objective / based-on sentence drifted"
         for banned in ("Routing principles", "only when needed", "only when", "Weigh that", "(1)", "(2)", "(3)", "cheap)", "expensive)"):
             assert banned not in s, f"banned (principle-flavored) phrase: {banned}"
     assert "doctor" not in SYS2_LOW and "doctor" in SYS2_HIGH
     assert TAIL2_HIGH.count("\n") == TAIL2_LOW.count("\n") + 1, "H adds exactly one option line"
-    assert "H) Escalate the decision to a doctor" in TAIL2_HIGH and "H)" not in TAIL2_LOW and "H)" not in TAIL1
-    assert "doctor has already made the order decision" in SYS2R_HIGH and "H)" not in TAIL2R_HIGH and "W or S." in TAIL2R_HIGH
+    assert "H) Human doctor" in TAIL2_HIGH and "H)" not in TAIL2_LOW and "H)" not in TAIL1
     print("[tworouter prompt] self-check OK", flush=True)
 _prompt_selfcheck()
 
@@ -262,10 +255,10 @@ def build_rows(rho, C_H, C_F, cap_decision, splits=("train", "val"), tok=None, n
                 doc = [m["content"] for m in CONT_W[idx]["history"] if m.get("actor") == "doctor" and not m["content"].startswith("POST request accepted")]
                 lines = [st_["user"].split("Transcript so far:\n", 1)[1].split("\nThis step is:")[0] for st_ in stages if st_["router"] == 2][-1:]
                 r["rstage"] = {"router": 2, "round": dec_k + 1, "stype": "final answer (after the doctor)", "opts": ["W", "S"],
-                               "sys": SYS2R_HIGH, "units_W": o["cw_r_units"], "units_S": o["cs_r_units"],
+                               "sys": SYS2_LOW, "units_W": o["cw_r_units"], "units_S": o["cs_r_units"],
                                "user": f"{task_text}\nTranscript so far:\n" + "\n".join(lines) + "\n"
                                        + "\n".join(f"Doctor: {d.strip()[:DECISION_CUT]}" for d in doc)
-                                       + f"\nWeak model has prepared: {prepared}" + TAIL2R_HIGH}
+                                       + f"\nRound {dec_k + 1} — weak model has prepared: {prepared}" + "\nThis step is: final answer" + TAIL2_LOW}
         rows[t["split"]].append(r)
     totals["instances"] = n_inst
     for k, v in PRECHECK.items():
@@ -694,7 +687,7 @@ def main():
                             "tail1": TAIL1, "tail2_low": TAIL2_LOW, "tail2_high": TAIL2_HIGH},
                 "decision_stage_rule": "v0.9.1: Router 1 = lookups (W/S), Router 2 = every decision stage from the weak model's prepared decision (W/S; W/S/H on the tier)",
                 "router2_only": a.router2_only, "report_stage": a.report_stage, "ruler": a.ruler, "tier_outcomes": TIER_OUT,
-                "router2_sys_report_high": SYS2R_HIGH, "tail2_report_high": TAIL2R_HIGH,
+                "report_stage_prompt": "standard Router 2 prompt, low-risk options (W / S)",
                 "base_model": MODEL, "lora_shape_from": LORA_SHAPE_FROM,
                 "lr": LR, "epochs": a.epochs, "explore_epochs": a.explore_epochs, "accum": ACCUM, "seed": a.seed,
                 "beta": a.beta, "smoke": a.smoke, "kill_baseline": a.baseline,
