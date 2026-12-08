@@ -28,13 +28,20 @@ serve() {   # $1 model name, $2 word expected in /v1/models, $3... extra vllm op
 stop() { pkill -u $USER -f "vllm serve"; sleep 45; echo "$(date +%H:%M) model server stopped"; }
 one_pass() {   # $1 = strong | weak
   P=$1
-  python3 $G --pass $P --smoke > ${O}_SMOKE_$P.log 2>&1; E=$?
-  echo "$(date +%H:%M) smoke $P exit=$E"; tail -3 ${O}_SMOKE_$P.log
-  if [ $E -ne 0 ]; then echo "SMOKE FAILED - nothing more is run"; return 1; fi
+  # two variants (Jonathan, 8 Dec 23:09): the strong model does NOT / DOES receive the weak model's attempt at the escalated lookup
+  for X in without with; do
+    if [ $X = with ]; then F="--show-weak-attempt --outdir ${O}_withweak"; L=${O}_withweak; else F=""; L=$O; fi
+    python3 $G --pass $P --smoke $F > ${L}_SMOKE_$P.log 2>&1; E=$?
+    echo "$(date +%H:%M) smoke $P ($X weak attempt) exit=$E"; tail -3 ${L}_SMOKE_$P.log
+    if [ $E -ne 0 ]; then echo "SMOKE FAILED - nothing more is run"; return 1; fi
+  done
   for S in trainval test; do
-    python3 $G --pass $P --split $S > ${O}_${P}_$S.log 2>&1; E=$?
-    echo "$(date +%H:%M) $P pass, $S exit=$E"; tail -1 ${O}_${P}_$S.log
-    if [ $E -ne 0 ]; then return 1; fi
+    for X in without with; do
+      if [ $X = with ]; then F="--show-weak-attempt --outdir ${O}_withweak"; L=${O}_withweak; else F=""; L=$O; fi
+      python3 $G --pass $P --split $S $F > ${L}_${P}_$S.log 2>&1; E=$?
+      echo "$(date +%H:%M) $P pass, $S, $X weak attempt exit=$E"; tail -1 ${L}_${P}_$S.log
+      if [ $E -ne 0 ]; then return 1; fi
+    done
   done
 }
 serve Qwen/Qwen2.5-72B-Instruct-AWQ 72B --max-model-len 11264 --gpu-memory-utilization 0.97 --enforce-eager || { stop; exit 1; }
