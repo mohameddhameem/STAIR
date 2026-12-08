@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.9 (8 Dec 2026; v0.9: --handover clean = the model that finishes the task gets ONLY the task prompt, the doctor's orders and note, and one closing instruction, not the weak model's transcript; default --handover full is unchanged from v0.8; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.9.1 (8 Dec 2026; v0.9.1: the report stage's text is split in two — a general guideline to use the upstream result (always with --handover clean, wording per Jonathan 20:20) and, only with --answer-form, the form of the final answer; v0.9: --handover clean = the model that finishes the task gets ONLY the task prompt and the upstream result (the doctor's orders and note), not the weak model's transcript; default --handover full is unchanged from v0.8; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -33,27 +33,17 @@ ACCEPTED = "POST request accepted and executed successfully. Please call FINISH 
 # a statement of the decision, no instruction to the model.
 DOCTOR_NOTE_ORDER    = "Doctor's decision for the latest {lab} result ({value} {unit}): the order(s) above have been placed."
 DOCTOR_NOTE_NO_ORDER = "Doctor's decision for the latest {lab} result ({value_text}): no order."
-# v0.9, --handover clean only (wording for Jonathan's approval, 8 Dec): one closing instruction after the doctor's note.
-HANDOVER_CLOSE = (" The decision for this task has been taken by the doctor. Do not look up or order anything further."
-                  " Finish the task now and give only the latest {lab} value as the answer, in the form FINISH([value]);"
-                  " if there is no result, answer FINISH([-1]).")
+# v0.9.1, --handover clean only. The code passes the upstream result (the doctor's orders and note) to the report stage as
+# input, as for HotpotQA, followed by the report stage's own text:
+#   HANDOVER_GUIDE  general guideline (Jonathan, 8 Dec 20:20: the model should use the upstream result if it is provided)
+#   HANDOVER_FORM   only with --answer-form: the form of the final answer the benchmark's checker accepts
+HANDOVER_GUIDE = (" Guideline: the result of an earlier stage is provided above. Use that result as it is and do not repeat"
+                  " that stage: do not look up the value again and do not place or change any order. Carry out only what"
+                  " remains of the task.")
+HANDOVER_FORM  = (" Give only the latest {lab} value as the answer, in the form FINISH([value]); if there is no result,"
+                  " answer FINISH([-1]).")
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tworouter_doctor_stage import walk, decision_kind, gold, load as load_eps   # read-only helpers, v1.1
-
-def load_refsol():
-    pkg = types.ModuleType("mab"); pkg.__path__ = [f"{MAB}/src/server/tasks/medagentbench"]; sys.modules["mab"] = pkg
-    for name in ("utils", "refsol"):
-        sp = importlib.util.spec_from_file_location(f"mab.{name}", f"{MAB}/src/server/tasks/medagentbench/{name}.py")
-        mod = importlib.util.module_from_spec(sp); sys.modules[f"mab.{name}"] = mod; setattr(pkg, name, mod); sp.loader.exec_module(mod)
-    return sys.modules["mab.utils"], sys.modules["mab.refsol"]
-
-class Msg:
-    def __init__(s, role, content): s.role, s.content = role, content
-class Res:
-    def __init__(s, hist, result): s.history, s.result = hist, result
-
-def doctor_turns(task, lab_value, orders, clean=False):
+def doctor_turns(task, lab_value, orders, clean=False, form=False):
     """The doctor's stage as history messages (harness roles: 'agent' / 'user')."""
     lab, unit = ("magnesium", "mg/dL") if task == 5 else ("potassium", "mEq/L")
     turns = []            # every doctor turn carries "actor": "doctor" (a record-only field; the model never sees it)
@@ -65,7 +55,7 @@ def doctor_turns(task, lab_value, orders, clean=False):
     else:
         vt = f"{lab_value} {unit}" if lab_value is not None else ("no result in the last 24 hours" if task == 5 else "no result")
         turns.append({"role": "user", "content": DOCTOR_NOTE_NO_ORDER.format(lab=lab, value_text=vt), "actor": "doctor"})
-    if clean: turns[-1]["content"] += HANDOVER_CLOSE.format(lab=lab)      # v0.9: appended to the doctor's note (same message)
+    if clean: turns[-1]["content"] += HANDOVER_GUIDE + (HANDOVER_FORM.format(lab=lab) if form else "")   # v0.9.1: after the upstream result (same message)
     return turns
 
 def chat(history):
@@ -116,10 +106,13 @@ def main():
     ap.add_argument("--handover", default="full", choices=["full", "clean"],
                     help="full = the model continues from the weak model's transcript (v0.8 behaviour); clean = v0.9: only the task "
                          "prompt, the doctor's orders and note and the closing instruction")
+    ap.add_argument("--answer-form", action="store_true", dest="answer_form",
+                    help="v0.9.1, with --handover clean: also state the form of the final answer (HANDOVER_FORM)")
     ap.add_argument("--tasks", default="5,9", help="comma list of tasks to generate (5, 9)")
     ap.add_argument("--split", default="all", choices=["all", "test", "calibval"], help="test = the 30 high-risk instances of the 150 held-out test (the board); calibval = the other 30")
     a = ap.parse_args()
     MODEL = a.model
+    assert not (a.answer_form and a.handover != "clean"), "--answer-form needs --handover clean"
     W = load_eps(WEAK); data = json.load(open(DATA)); case = {c["id"]: c for c in data}
     utils, refsol = load_refsol()
     ACTOR = a.actor
@@ -146,7 +139,7 @@ def main():
         if a.handover == "clean": cut = agent_pos[0]                        # v0.9: keep only what precedes the first model turn (the task prompt)
         prefix = [dict(m, actor=("weak model" if m["role"] == "agent" else "harness")) for m in h[:cut]]
         lab_value, due, orders = gold(task, case[cid]["eval_MRN"], FHIR)
-        hist = prefix + doctor_turns(task, lab_value, orders, clean=(a.handover == "clean"))
+        hist = prefix + doctor_turns(task, lab_value, orders, clean=(a.handover == "clean"), form=a.answer_form)
         if a.dry_run:
             print(f"\n===== index {i} {cid}: doctor stage = {'round '+str(k) if k else 'end of attempt'}; prefix {len(prefix)} msgs; decision = {'ORDER' if due else 'no order'} =====")
             for m in hist[len(prefix):]: print(f"[{m['role']}] {m['content'][:400]}")
@@ -162,7 +155,7 @@ def main():
                         "n_orders": len(orders), "continuation_rounds": rounds, "usage": usage})
         print(f"{cid}: {status_full}  rounds after doctor {rounds}  ({time.time()-t0:.0f}s)", flush=True)
     if a.dry_run: return
-    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "doctor_stage": a.doctor_stage, "handover": a.handover, "handover_close": HANDOVER_CLOSE if a.handover == "clean" else None, "tasks": a.tasks, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
+    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "doctor_stage": a.doctor_stage, "handover": a.handover, "handover_guide": HANDOVER_GUIDE if a.handover == "clean" else None, "handover_form": HANDOVER_FORM if a.answer_form else None, "tasks": a.tasks, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
            "weak": WEAK, "model": MODEL, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "max_round_after": MAX_ROUND_AFTER,
            "doctor_note_order": DOCTOR_NOTE_ORDER, "doctor_note_no_order": DOCTOR_NOTE_NO_ORDER, "n": len(results), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     json.dump({"custom": {"raw_results": results}, "manifest": man}, open(f"{a.outdir}/overall.json", "w"))

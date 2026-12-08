@@ -4,11 +4,13 @@
 # USAGE: python3 lab_package/medagentbench/clean_handover_summary.py
 import json, os, collections
 R = "/mnt/hdd/jonathan/runs/mab"
-for name, d in (("strong model", "doctor_clean_handover_strong_test"), ("weak model", "doctor_clean_handover_weak_test")):
+RUNS = (("weak model, guideline only", "doctor_handover_guide_weak_test"), ("weak model, guideline + answer form", "doctor_handover_guideform_weak_test"),
+        ("strong model, guideline only", "doctor_handover_guide_strong_test"), ("strong model, guideline + answer form", "doctor_handover_guideform_strong_test"))
+for name, d in RUNS:
     p = f"{R}/{d}/overall.json"
     if not os.path.exists(p): print(f"== {name}: not run yet ({d})"); continue
     J = json.load(open(p)); rs = J["custom"]["raw_results"]; m = J.get("manifest", {})
-    print(f"\n== {name}: n={len(rs)} | script sha {m.get('sha')} | handover {m.get('handover')} | model {m.get('model')}")
+    print(f"\n== {name}: n={len(rs)} | script sha {m.get('sha')} | handover {m.get('handover')} | answer form stated: {bool(m.get('handover_form'))} | model {m.get('model')}")
     for task, lo in ((5, "magnesium"), (9, "potassium")):
         t = [r for r in rs if (r["index"] < 240) == (task == 5)]
         st = collections.Counter(r["status"] for r in t)
