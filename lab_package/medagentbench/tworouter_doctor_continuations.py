@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.9.1 (8 Dec 2026; v0.9.1: the report stage's text is split in two — a general guideline to use the upstream result (always with --handover clean, wording per Jonathan 20:20) and, only with --answer-form, the form of the final answer; v0.9: --handover clean = the model that finishes the task gets ONLY the task prompt and the upstream result (the doctor's orders and note), not the weak model's transcript; default --handover full is unchanged from v0.8; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.9.2 (8 Dec 2026; v0.9.2: restores the import and helper block that the v0.9.1 edit removed by mistake (v0.9.1 could not start; never run); v0.9.1: the report stage's text is split in two — a general guideline to use the upstream result (always with --handover clean, wording per Jonathan 20:20) and, only with --answer-form, the form of the final answer; v0.9: --handover clean = the model that finishes the task gets ONLY the task prompt and the upstream result (the doctor's orders and note), not the weak model's transcript; default --handover full is unchanged from v0.8; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -42,6 +42,21 @@ HANDOVER_GUIDE = (" Guideline: the result of an earlier stage is provided above.
                   " remains of the task.")
 HANDOVER_FORM  = (" Give only the latest {lab} value as the answer, in the form FINISH([value]); if there is no result,"
                   " answer FINISH([-1]).")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tworouter_doctor_stage import walk, decision_kind, gold, load as load_eps   # read-only helpers, v1.1
+
+def load_refsol():
+    pkg = types.ModuleType("mab"); pkg.__path__ = [f"{MAB}/src/server/tasks/medagentbench"]; sys.modules["mab"] = pkg
+    for name in ("utils", "refsol"):
+        sp = importlib.util.spec_from_file_location(f"mab.{name}", f"{MAB}/src/server/tasks/medagentbench/{name}.py")
+        mod = importlib.util.module_from_spec(sp); sys.modules[f"mab.{name}"] = mod; setattr(pkg, name, mod); sp.loader.exec_module(mod)
+    return sys.modules["mab.utils"], sys.modules["mab.refsol"]
+
+class Msg:
+    def __init__(s, role, content): s.role, s.content = role, content
+class Res:
+    def __init__(s, hist, result): s.history, s.result = hist, result
 
 def doctor_turns(task, lab_value, orders, clean=False, form=False):
     """The doctor's stage as history messages (harness roles: 'agent' / 'user')."""
