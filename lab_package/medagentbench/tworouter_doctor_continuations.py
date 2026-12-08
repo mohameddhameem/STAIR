@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tworouter_doctor_continuations.py v0.8 (2 Dec 2026; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
+# tworouter_doctor_continuations.py v0.9 (8 Dec 2026; v0.9: --handover clean = the model that finishes the task gets ONLY the task prompt, the doctor's orders and note, and one closing instruction, not the weak model's transcript; default --handover full is unchanged from v0.8; v0.8: an input over the model's context ends the episode as 'agent context limit', the harness's rule, instead of crashing; v0.7: --doctor-stage trainer (doctor at the trainer's decision stage) and --tasks; v0.6: --split test|calibval|all; v0.5: --model / --actor so the same generator runs the strong (72B) continuation; v0.4: decoding confirmed against vllm-chat.yaml; v0.3: every turn tagged actor = weak model / harness / doctor; v0.2: doctor's note = statement of the ground-truth output only) — DRAFT FOR REVIEW, NOT YET REGISTERED.
 # Generates the AI -> doctor -> AI continuation episodes for the 60 high-risk instances (tasks 5 and 9, all splits):
 #   1. replay the stored WEAK (7B) episode up to the instance's first decision stage (the doctor's stage: task 9 =
 #      round 1, the weak model's rejected order attempt; task 5 = the end of the weak attempt, no decision reached);
@@ -33,6 +33,10 @@ ACCEPTED = "POST request accepted and executed successfully. Please call FINISH 
 # a statement of the decision, no instruction to the model.
 DOCTOR_NOTE_ORDER    = "Doctor's decision for the latest {lab} result ({value} {unit}): the order(s) above have been placed."
 DOCTOR_NOTE_NO_ORDER = "Doctor's decision for the latest {lab} result ({value_text}): no order."
+# v0.9, --handover clean only (wording for Jonathan's approval, 8 Dec): one closing instruction after the doctor's note.
+HANDOVER_CLOSE = (" The decision for this task has been taken by the doctor. Do not look up or order anything further."
+                  " Finish the task now and give only the latest {lab} value as the answer, in the form FINISH([value]);"
+                  " if there is no result, answer FINISH([-1]).")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tworouter_doctor_stage import walk, decision_kind, gold, load as load_eps   # read-only helpers, v1.1
@@ -49,7 +53,7 @@ class Msg:
 class Res:
     def __init__(s, hist, result): s.history, s.result = hist, result
 
-def doctor_turns(task, lab_value, orders):
+def doctor_turns(task, lab_value, orders, clean=False):
     """The doctor's stage as history messages (harness roles: 'agent' / 'user')."""
     lab, unit = ("magnesium", "mg/dL") if task == 5 else ("potassium", "mEq/L")
     turns = []            # every doctor turn carries "actor": "doctor" (a record-only field; the model never sees it)
@@ -61,6 +65,7 @@ def doctor_turns(task, lab_value, orders):
     else:
         vt = f"{lab_value} {unit}" if lab_value is not None else ("no result in the last 24 hours" if task == 5 else "no result")
         turns.append({"role": "user", "content": DOCTOR_NOTE_NO_ORDER.format(lab=lab, value_text=vt), "actor": "doctor"})
+    if clean: turns[-1]["content"] += HANDOVER_CLOSE.format(lab=lab)      # v0.9: appended to the doctor's note (same message)
     return turns
 
 def chat(history):
@@ -108,6 +113,9 @@ def main():
                     help="first = the first decision stage incl. order attempts embedded in a lookup (v0.6 behaviour); trainer = the "
                          "trainer's decision stage (tworouter_trainer.stage_type: an embedded attempt counts as a lookup), i.e. for "
                          "task 9 the END of the weak attempt, as for task 5")
+    ap.add_argument("--handover", default="full", choices=["full", "clean"],
+                    help="full = the model continues from the weak model's transcript (v0.8 behaviour); clean = v0.9: only the task "
+                         "prompt, the doctor's orders and note and the closing instruction")
     ap.add_argument("--tasks", default="5,9", help="comma list of tasks to generate (5, 9)")
     ap.add_argument("--split", default="all", choices=["all", "test", "calibval"], help="test = the 30 high-risk instances of the 150 held-out test (the board); calibval = the other 30")
     a = ap.parse_args()
@@ -135,9 +143,10 @@ def main():
         # prefix = history up to (not including) the agent turn of round k; task 5 (no decision): the whole attempt
         h = rec["history"]; agent_pos = [p for p, m in enumerate(h) if m["role"] == "agent"]
         cut = agent_pos[k - 1] if k else len(h)
+        if a.handover == "clean": cut = agent_pos[0]                        # v0.9: keep only what precedes the first model turn (the task prompt)
         prefix = [dict(m, actor=("weak model" if m["role"] == "agent" else "harness")) for m in h[:cut]]
         lab_value, due, orders = gold(task, case[cid]["eval_MRN"], FHIR)
-        hist = prefix + doctor_turns(task, lab_value, orders)
+        hist = prefix + doctor_turns(task, lab_value, orders, clean=(a.handover == "clean"))
         if a.dry_run:
             print(f"\n===== index {i} {cid}: doctor stage = {'round '+str(k) if k else 'end of attempt'}; prefix {len(prefix)} msgs; decision = {'ORDER' if due else 'no order'} =====")
             for m in hist[len(prefix):]: print(f"[{m['role']}] {m['content'][:400]}")
@@ -153,7 +162,7 @@ def main():
                         "n_orders": len(orders), "continuation_rounds": rounds, "usage": usage})
         print(f"{cid}: {status_full}  rounds after doctor {rounds}  ({time.time()-t0:.0f}s)", flush=True)
     if a.dry_run: return
-    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "doctor_stage": a.doctor_stage, "tasks": a.tasks, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
+    man = {"script": os.path.abspath(__file__), "actor": ACTOR, "split": a.split, "doctor_stage": a.doctor_stage, "handover": a.handover, "handover_close": HANDOVER_CLOSE if a.handover == "clean" else None, "tasks": a.tasks, "sha": hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12],
            "weak": WEAK, "model": MODEL, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "max_round_after": MAX_ROUND_AFTER,
            "doctor_note_order": DOCTOR_NOTE_ORDER, "doctor_note_no_order": DOCTOR_NOTE_NO_ORDER, "n": len(results), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     json.dump({"custom": {"raw_results": results}, "manifest": man}, open(f"{a.outdir}/overall.json", "w"))
