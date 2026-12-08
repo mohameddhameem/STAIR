@@ -4,6 +4,7 @@
 import json, os
 R = "/mnt/hdd/jonathan/runs/mab"
 RUNS = ["aida_unpriced_s18", "aida_unpriced_s19"] + ["aida_cf%s" % p for p in (10, 25, 50, 100, 250, 500, 5000, 15000)]
+RUNS += ["aida_cf50_s18", "aida_cf50_s19", "aida_cf500_s18", "aida_cf500_s19"]   # 8 Dec: more seeds of the priced router
 for n in RUNS:
     p = os.path.join(R, n, "test_read_manifest.json")
     if not os.path.exists(p):
