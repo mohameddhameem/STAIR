@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+# =============================================================================
+# tworouter_design_trainer_DRAFT.py — VERSION: v1.0 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
+# EXPERIMENT 3 of the plan: two routers under the design decided on 9 Dec 2026, human escalation, priced.
+#   Routing method (Jonathan, 9 Dec 18:25): weak model first at every stage; the router keeps the weak model's result
+#   or escalates; the downstream stage receives the upstream RESULT.
+#   Router 1 = every stage except the decision stage: lookups and the report (weak / strong).
+#   Router 2 = the decision stage only (weak / strong; weak / strong / doctor when high-risk).
+# This file is a layer on tworouter_trainer_v097_DRAFT.py (imported as T): the weak episodes, stage table, costs,
+# prices, reward formula and the report after the doctor are T's, unchanged. What this file adds:
+#   (a) Router 1 has a real choice at the FIRST lookup: keep the weak model's lookup, or escalate that one lookup to
+#       the strong model; the strong model's result is passed on and the weak model prepares the next step from it
+#       (lookup_outcomes_v1.json, built 9 Dec; the strong model is not shown the weak model's failed attempt).
+#       Later lookups stay with the weak model (no stored outcome for escalating them) — stated limit.
+#   (b) Router 1 routes the report: after the doctor's decision (stored hand-over runs of 8-9 Dec) and after the
+#       strong model's order (experiment 2, report_after_order_weak_v01).
+#   (c) prompts reworded for (a) and (b); everything else is T's text.
+# Stored-outcome approximations, each printed in the dry run:
+#   - "strong model takes the decision" is scored by the strong model's own stored attempt (after a strong first
+#     lookup this is exact where the strong lookup equals the first turn of that attempt; counted in the dry run).
+#   - the report after the doctor uses the stored reports (generated with the weak model's own lookups in view) also
+#     when the first lookup was the strong model's.
+#   - a weak model's own final answer after its own order has no stored alternative: the weak model keeps it.
+# Objective, optimiser, LoRA shape, seed handling: as T (All-Paths (Reward): expected reward over all paths).
+# USAGE (dry run, no GPU, writes nothing):
+#   <slr-env python> tworouter_design_trainer_DRAFT.py --failure-cost 50 --dry-run
+# =============================================================================
+import os, sys, json, time, random, argparse, collections, itertools
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tworouter_trainer_v097_DRAFT as T
+
+VERSION = "tworouter_design_trainer v1.0 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
+RUNS = T.RUNS_MAB
+LOOKUP_OUT = f"{RUNS}/lookup_outcomes_v1.json"
+REPORT_AFTER_ORDER = f"{RUNS}/report_after_order_weak_v01/overall.json"
+
+# ---- prompt wording changed by the design (everything else is T's text) ------------------------------------------
+OLD_S = "which redoes the task from the start"
+SYS1_LOOKUP = ("You route a medical record-system task one step at a time. The weak model {weak} is working on it; the "
+               "transcript so far is shown below, ending with the information lookup it has just completed. Decide whether "
+               "the weak model's lookup is kept and the weak model carries on, or this lookup is escalated to {strong}: "
+               "the strong model does this one lookup, its result is passed to the next step, and the weak model continues "
+               "from that result. " + T.OBJ + " " + T.BASED).format(weak=T.WEAK_NAME, strong=T.STRONG_NAME)
+TAIL1_LOOKUP = ("\nThis step is: information lookup\nOptions:\nW) The weak model's lookup is kept\n"
+                "S) Escalate this lookup to the strong model\nAnswer with a single letter: W or S.")
+NEW_S = "which completes the task from here using the results of the earlier steps where there are any"
+SYS1_REPORT = ("You route a medical record-system task one step at a time. The decision for this task has been taken; "
+               "it is shown below with the results of the earlier steps. The weak model {weak} has prepared the report "
+               "(the final answer). Decide whether the weak model's report goes through, or the report is escalated to "
+               "{strong}, which writes it using the results of the earlier steps. " + T.OBJ + " " + T.BASED
+               ).format(weak=T.WEAK_NAME, strong=T.STRONG_NAME)
+TAIL1_REPORT = ("\nOptions:\nW) The weak model's report goes through\nS) The strong model writes the report\n"
+                "Answer with a single letter: W or S.")
+
+
+def units(params_b, usage):
+    from stair_common import cost as C
+    us = usage if isinstance(usage, list) else [usage]
+    return round(sum(C.units(params_b, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)) for u in us if u), 3)
+
+
+def leaf(q_em, q_len, cost, doctor, lookup, dec, rep):
+    return {"q_em": q_em, "q_len": q_len, "cost": cost, "doctor": doctor, "lookup": lookup, "dec": dec, "rep": rep}
+
+
+def extend_rows(rows, need_report_after_order=True):
+    """Adds to every row of T.build_rows: the first-lookup choice (r['lk'], r['b']), the report after the strong
+    model's order (r['ro']) and Router 1 on the report after the doctor (r['rstage'] re-pointed)."""
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(T.WEAK_TOK)
+    LO = {int(k): v for k, v in json.load(open(LOOKUP_OUT)).items()}
+    SOWN = T.load_episodes(T.STRONG)
+    RO = {}
+    if os.path.exists(REPORT_AFTER_ORDER):
+        RO = {x["index"]: x for x in json.load(open(REPORT_AFTER_ORDER))["custom"]["raw_results"]}
+    elif need_report_after_order:
+        raise SystemExit(f"REFUSING: {REPORT_AFTER_ORDER} is missing (experiment 2) - Router 1 cannot be trained on the report after an order")
+    data = {x["id"]: x for x in json.load(open(T.DATA))}
+    c = collections.Counter(); c["report_after_order_file"] = int(bool(RO))
+    for sp, rs in rows.items():
+        for r in rs:
+            idx, st = r["idx"], r["stages"]; d = data[r["tid"]]
+            task_text = d["instruction"] + (("\nContext: " + d["context"]) if d.get("context", "").strip() else "")
+            c[f"{sp} instances"] += 1
+            # Router 2 wording: the strong model uses the upstream results
+            seen_order = False
+            for s in st:
+                if s["router"] == 2:
+                    assert OLD_S in s["sys"]; s["sys"] = s["sys"].replace(OLD_S, NEW_S)
+                    if seen_order and s["stype"] == "final answer":          # the weak model's own report after its own order
+                        s["opts"] = ["W"]; c[f"{sp} weak report after its own order (kept, no stored alternative)"] += 1
+                    seen_order = seen_order or s["stype"] == "order decision"
+            # (a) the first lookup
+            r["lk"] = False; r["b"] = None
+            if st and st[0]["router"] == 1 and idx in LO:
+                lo = LO[idx]; s0 = st[0]
+                assert s0["round"] == 1 and s0["user"].endswith(T.TAIL1)
+                s0["sys"] = SYS1_LOOKUP; s0["user"] = s0["user"][:-len(T.TAIL1)] + TAIL1_LOOKUP; s0["opts"] = ["W", "S"]
+                prepared = lo["weak_prepared"]
+                stype = T.stage_type(prepared) if prepared else "no decision"
+                if stype not in ("order decision", "final answer"): stype = "no decision"
+                ptxt = prepared.strip()[:T.DECISION_CUT] if stype != "no decision" else "no decision (stopped without an order or a final answer)"
+                user = (f"{task_text}\nTranscript so far:\n" + T.fmt_round(1, lo["strong_action"], lo["strong_reply"], actor="strong model")
+                        + f"\nRound 2 — weak model has prepared: {ptxt}\nThis step is: {stype}"
+                        + (T.TAIL2_HIGH if r["high"] else T.TAIL2_LOW))
+                assert "completedCorrect" not in user and "completedIncorrect" not in user
+                r["b"] = {"router": 2, "round": 2, "stype": stype, "opts": ["W", "S", "H"] if r["high"] else ["W", "S"],
+                          "sys": (T.SYS2_HIGH if r["high"] else T.SYS2_LOW).replace(OLD_S, NEW_S), "user": user,
+                          "pre": s0["cw_t"] + lo["units_S_lookup"] + lo["units_W_cont"],     # weak lookup + strong lookup + weak's prepared step
+                          "q_em": lo["q_em"], "q_len": lo["q_len"]}
+                r["lk"] = True; c[f"{sp} first-lookup choice"] += 1
+                c[f"{sp} strong lookup = first turn of the strong model's own attempt"] += bool(lo["strong_same_first_turn"])
+            # (b) the report after the doctor: Router 1
+            if r.get("rstage"):
+                rs_ = r["rstage"]; old_tail = "\nThis step is: final answer" + T.TAIL2_LOW
+                assert rs_["user"].endswith(old_tail)
+                rs_["user"] = rs_["user"][:-len(old_tail)] + "\nThis step is: report" + TAIL1_REPORT
+                rs_["sys"] = SYS1_REPORT; rs_["router"] = 1; rs_["stype"] = "report (after the doctor)"
+                c[f"{sp} report after the doctor"] += 1
+            # (b) the report after the strong model's order: Router 1
+            r["ro"] = None
+            if idx in RO:
+                x = RO[idx]; h = x["history"]; nb = x["rounds_before"]
+                cum = T.weak_costs_by_round(SOWN[idx], tok, params_b=72.0)      # the strong model's own attempt, cost by round
+                c["max |strong cost by round - table|"] = max(c["max |strong cost by round - table|"], int(round(abs(cum[-1] - r["cs"]))))
+                lines = []; k = 0
+                for j, m in enumerate(h):
+                    if m["role"] != "agent" or m.get("actor") != "strong model": continue
+                    k += 1
+                    reply = h[j + 1]["content"].split(" Guideline:")[0] if j + 1 < len(h) and h[j + 1]["role"] == "user" else None
+                    lines.append(T.fmt_round(k, m["content"], reply, actor="strong model"))
+                assert k == nb, f"{r['tid']}: strong rounds before the report {k} != {nb}"
+                wk = [m["content"].strip() for m in h if m.get("actor") == "weak model" and m["content"].strip().startswith("FINISH")]
+                prepared = wk[-1][:T.DECISION_CUT] if wk else "no final answer (stopped without one)"
+                user = (f"{task_text}\nTranscript so far:\n" + "\n".join(lines) + f"\nRound {nb + 1} — weak model has prepared: {prepared}"
+                        + "\nThis step is: report" + TAIL1_REPORT)
+                assert "completedCorrect" not in user and "completedIncorrect" not in user
+                q = int(x["status"] == "completedCorrect")
+                r["ro"] = {"router": 1, "round": nb + 1, "stype": "report (after the strong model's order)", "opts": ["W", "S"],
+                           "sys": SYS1_REPORT, "user": user, "cs_order": cum[nb - 1], "u_rep": units(7.0, x["usage"]), "q_em": q, "q_len": q}
+                c[f"{sp} report after the strong model's order"] += 1
+    return c
+
+
+def node(r, key):
+    return r["b"] if key == "b" else (r["ro"] if key == "ro" else (r["rstage"] if key == "r" else r["stages"][key]))
+
+
+def nodes_of(r):
+    ks = [si for si, s in enumerate(r["stages"]) if len(s["opts"]) > 1]
+    return ks + [k for k in ("b", "ro", "r") if node_exists(r, k)]
+
+
+def node_exists(r, key):
+    return (r["b"] if key == "b" else (r["ro"] if key == "ro" else r.get("rstage"))) is not None
+
+
+def tree(r):
+    """Every path of the instance under the design, as (path, leaf); path = list of (node key, action)."""
+    st = r["stages"]; qe, ql = r["q_em"], r["q_len"]
+
+    def decision(prefix, key, pre, lookup, weak_branch):
+        out = []
+        for a in node(r, key)["opts"]:
+            p = prefix + [(key, a)]
+            if a == "W":
+                out += weak_branch(p)
+            elif a == "S":                                   # the strong model takes the decision (its own stored attempt)
+                if r["ro"]:
+                    o = r["ro"]
+                    out.append((p + [("ro", "W")], leaf(o["q_em"], o["q_len"], pre + o["cs_order"] + o["u_rep"], False, lookup, "S", "W")))
+                    out.append((p + [("ro", "S")], leaf(qe["S"], ql["S"], pre + r["cs"], False, lookup, "S", "S")))
+                else:
+                    out.append((p, leaf(qe["S"], ql["S"], pre + r["cs"], False, lookup, "S", None)))
+            else:                                            # H: the doctor takes the decision, then the report
+                assert a == "H" and r["high"]
+                if r.get("rstage"):
+                    rs_ = r["rstage"]
+                    out.append((p + [("r", "W")], leaf(qe["HW"], ql["HW"], pre + rs_["units_W"], True, lookup, "H", "W")))
+                    out.append((p + [("r", "S")], leaf(qe["HS"], ql["HS"], pre + rs_["units_S"], True, lookup, "H", "S")))
+                else:
+                    out.append((p, leaf(T.Q_H, T.Q_H, pre, True, lookup, "H", None)))
+        return out
+
+    def weak_from(prefix, si, lookup):
+        while si < len(st) and len(st[si]["opts"]) == 1: si += 1        # held stages: no choice, no node
+        if si == len(st):
+            return [(prefix, leaf(qe["W"], ql["W"], r["cw"], False, lookup, "W", None))]
+        s = st[si]; assert s["router"] == 2, f"{r['tid']}: unexpected choice at a lookup after the first"
+        return decision(prefix, si, s["cw_t"], lookup, lambda p: weak_from(p, si + 1, lookup))
+
+    if not r["lk"]:
+        return weak_from([], 0, None)
+    b = r["b"]
+    return (weak_from([(0, "W")], 1, "W")
+            + decision([(0, "S")], "b", b["pre"], "S", lambda p: [(p, leaf(b["q_em"], b["q_len"], b["pre"], False, "S", "W", None))]))
+
+
+def R_of(r, lf, ruler=None, rho_for_grad=None):
+    q = lf["q_len"] if (ruler or T.RULER) == "lenient" else lf["q_em"]
+    return T.reward(r, q, lf["cost"], "HW" if (lf["doctor"] and lf["rep"]) else ("H" if lf["doctor"] else "S"), rho_for_grad=rho_for_grad)
+
+
+def fixed_policy_leaf(r, lk, low, tier, rep):
+    """The leaf reached when Router 1 answers `lk` at the first lookup and `rep` at a report, and Router 2 answers
+    `low` (low risk) or `tier` (high risk) at a decision."""
+    for path, lf in tree(r):
+        ok = True
+        for key, a in path:
+            n = node(r, key)
+            want = (rep if key in ("ro", "r") else (lk if n["router"] == 1 else (tier if r["high"] else low)))
+            if want not in n["opts"]: want = "S"
+            ok = ok and a == want
+        if ok: return lf
+    raise AssertionError(f"{r['tid']}: no path for policy {(lk, low, tier, rep)}")
+
+
+def anchors(rs):
+    out = {}
+    for lk, low, tier, rep in itertools.product("WS", "WS", "WSH", "WS"):
+        out[(lk, low, tier, rep)] = sum(R_of(r, fixed_policy_leaf(r, lk, low, tier, rep)) for r in rs) / len(rs)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--outdir", default=None)
+    ap.add_argument("--price", choices=["lower", "central", "operating"], default="operating")
+    ap.add_argument("--failure-cost", type=float, required=True, dest="failure_cost", help="failure cost C_F in SGD on every high-risk task")
+    ap.add_argument("--ruler", choices=["em", "lenient"], default="lenient")
+    ap.add_argument("--rho-cap", type=float, default=None, dest="rho_cap")
+    ap.add_argument("--epochs", type=int, default=40)
+    ap.add_argument("--baseline", type=float, default=None, help="bar: best fixed policy on validation (printed by --dry-run)")
+    ap.add_argument("--seed", type=int, default=T.SEED)
+    ap.add_argument("--beta", type=float, default=T.BETA)
+    ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run")
+    a = ap.parse_args()
+    T.RULER = a.ruler; T.HANDOVER_B = True; T.UNPRICED = False
+
+    inputs = {"script": os.path.abspath(__file__), "base_trainer": os.path.abspath(T.__file__), "weak": T.WEAK, "strong": T.STRONG,
+              "data": T.DATA, "table": T.TABLE, "tau": T.TAU, "prices": T.PRICES, "tier_outcomes": T.TIER_OUT_B, "lookup_outcomes": LOOKUP_OUT}
+    if os.path.exists(REPORT_AFTER_ORDER): inputs["report_after_order"] = REPORT_AFTER_ORDER
+    hashes = {k: T.sha256(p) for k, p in inputs.items()}
+    print(VERSION, flush=True); print("[design hashes] " + json.dumps({k: v[:12] for k, v in hashes.items()}), flush=True)
+
+    rho, C_H, C_F = T.load_prices(a.price)
+    C_F = {task: float(a.failure_cost) for task in C_F}; rho = {task: a.failure_cost / C_H[task] for task in C_H}
+    print(f"[design prices] failure cost SGD {a.failure_cost:g}: rho={ {k: round(v, 3) for k, v in rho.items()} }  doctor cost C_H={C_H}", flush=True)
+    rows = T.build_rows(rho, C_H, C_F, True, router2_only=True, report_stage=True, ruler=a.ruler)
+    counts = extend_rows(rows, need_report_after_order=not a.dry_run)
+    print("[design] " + json.dumps(dict(sorted(counts.items())), indent=1), flush=True)
+    n_paths = 0
+    for sp in ("train", "val"):
+        for r in rows[sp]:
+            tr = tree(r); n_paths += len(tr)
+            assert len({tuple(p) for p, _ in tr}) == len(tr), f"{r['tid']}: duplicate path"
+            for p, lf in tr:
+                R_of(r, lf); R_of(r, lf, "em"); R_of(r, lf, "lenient")
+                for key, act in p: assert act in node(r, key)["opts"]
+    print(f"[design] path self-test: {n_paths} paths over {sum(len(rows[sp]) for sp in ('train', 'val'))} train + validation instances", flush=True)
+
+    if a.dry_run:
+        if not counts["report_after_order_file"]:
+            print("[dry-run] NOTE: experiment 2's outcomes are not on disk yet - the report after the strong model's order is absent "
+                  "from this dry run; training refuses to start without it.", flush=True)
+        shown = set()
+        def show(tag, n):
+            if tag in shown or n is None: return
+            shown.add(tag); print(f"\n########## {tag} ##########\n[system] {n['sys']}\n[user]\n{n['user'] if len(n['user']) < 2600 else n['user'][:900] + ' ... ' + n['user'][-1500:]}", flush=True)
+        for r in rows["val"] + rows["train"]:
+            if r["lk"]:
+                show("ROUTER 1 - first lookup", r["stages"][0])
+                show("ROUTER 2 - decision after the strong model's lookup, " + ("HIGH risk" if r["high"] else "low risk"), r["b"])
+            show("ROUTER 1 - report after the doctor's decision", r.get("rstage"))
+            show("ROUTER 1 - report after the strong model's order", r["ro"])
+            d2 = next((s for s in r["stages"] if s["router"] == 2 and len(s["opts"]) > 1), None)
+            show("ROUTER 2 - decision after the weak model's own lookups, " + ("HIGH risk" if r["high"] else "low risk"), d2)
+        for sp in ("train", "val"):
+            A = anchors(rows[sp]); top = sorted(A.items(), key=lambda kv: -kv[1])
+            print(f"\n[anchors] {sp}: fixed policies (first lookup, low-risk decision, high-risk decision, report) -> mean reward", flush=True)
+            for k, v in top[:6]: print(f"   {k}: {v:+.4f}")
+            print(f"   always-weak {A[('W','W','W','W')]:+.4f} | T6b-like (W, S, H, W) {A[('W','S','H','W')]:+.4f} | best fixed policy {top[0][0]} = {top[0][1]:+.4f}"
+                  + ("   <- --baseline = this value (validation)" if sp == "val" else ""), flush=True)
+        ex = next(r for r in rows["val"] if r["lk"] and r["high"])
+        print(f"\n[paths of {ex['tid']}] (path | exact | lenient | AI cost | reward)")
+        for p, lf in tree(ex):
+            print("   " + " ".join(f"{k}:{c}" for k, c in p) + f" | {lf['q_em']} | {lf['q_len']} | {lf['cost']:.1f} | {R_of(ex, lf):+.4f}")
+        print("\n[dry-run] OK — nothing written", flush=True)
+        return
+
+    # ---------------------------------------------------------------- training (All-Paths (Reward), as T) --------
+    import torch
+    from transformers import AutoTokenizer, AutoModelForCausalLM
+    from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
+    if a.outdir is None:
+        a.outdir = f"{RUNS}/tworouter_design_cf{a.failure_cost:g}_{a.ruler}_s{a.seed}"
+    if a.smoke: a.outdir = a.outdir.rstrip("/") + "_smoke"
+    if os.path.exists(a.outdir) and not a.smoke:
+        raise SystemExit(f"REFUSING: {a.outdir} exists — a registered run dir is never re-entered; pass a new --outdir")
+    os.makedirs(a.outdir, exist_ok=True)
+    random.seed(a.seed); torch.manual_seed(a.seed)
+    if a.smoke:
+        hi_tr = [r for r in rows["train"] if r["high"]][:6]
+        rows["train"] = hi_tr + [r for r in rows["train"] if not r["high"]][:14]; rows["val"] = rows["val"][:30]
+        eval_every, max_steps = 2, 6
+    else:
+        eval_every, max_steps = T.EVAL_EVERY, None
+    print(f"recipe=All-Paths(Reward)  train={len(rows['train'])}  val={len(rows['val'])}  epochs={a.epochs}  seed={a.seed}", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(T.MODEL)
+    def one_id(s):
+        ids = tok.encode(s, add_special_tokens=False); assert len(ids) == 1, (s, ids); return ids[0]
+    idx_of = {"W": one_id("W"), "S": one_id("S"), "H": one_id("H")}
+    base = AutoModelForCausalLM.from_pretrained(T.MODEL, dtype=torch.float16, device_map="cuda")
+    cfg = PeftConfig.from_pretrained(T.LORA_SHAPE_FROM); cfg.inference_mode = False
+    lcfg = {k: v for k, v in cfg.to_dict().items() if k in LoraConfig.__dataclass_fields__}
+    model = get_peft_model(base, LoraConfig(**lcfg), adapter_name="router1")
+    model.add_adapter("router2", LoraConfig(**lcfg))
+    model.gradient_checkpointing_enable(); model.enable_input_require_grads(); model.config.use_cache = False
+    params = [p for n, p in model.named_parameters() if "lora_" in n]
+    for p in params: p.requires_grad_(True)
+    print(f"two fresh routers: trainable params = {sum(p.numel() for p in params):,}", flush=True)
+    opt = torch.optim.AdamW(params, lr=T.LR)
+
+    def logprobs(n):
+        model.set_adapter(f"router{n['router']}")
+        for p in params: p.requires_grad_(True)
+        msgs = [{"role": "system", "content": n["sys"]}, {"role": "user", "content": n["user"]}]
+        ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt")
+        if not torch.is_tensor(ids): ids = ids["input_ids"]
+        out = model(input_ids=ids.to("cuda"), logits_to_keep=1).logits[0, -1]
+        return torch.log_softmax(torch.stack([out[idx_of[c]] for c in n["opts"]]), 0)
+
+    def all_lps(r): return {k: logprobs(node(r, k)) for k in nodes_of(r)}
+
+    def greedy_leaf(r, lps):
+        g = {k: node(r, k)["opts"][int(lp.argmax())] for k, lp in lps.items()}
+        hit = [(p, lf) for p, lf in tree(r) if all(g[k] == c for k, c in p)]
+        assert len(hit) == 1, f"{r['tid']}: {len(hit)} greedy paths"
+        return hit[0]
+
+    def evaluate(vrows):
+        model.eval(); n = len(vrows); c = collections.Counter(); tot_r = tot_cost = 0.0
+        esc = sum(r["cw"] + r["cs"] for r in vrows); pw = {1: [], 2: []}
+        with torch.no_grad():
+            for r in vrows:
+                lps = all_lps(r); p, lf = greedy_leaf(r, lps)
+                for k, lp in lps.items(): pw[node(r, k)["router"]].append(float(lp[0].exp()))
+                tot_r += R_of(r, lf); tot_cost += lf["cost"]; c["em"] += lf["q_em"]; c["len"] += lf["q_len"]
+                if lf["lookup"]: c["lookup_" + lf["lookup"]] += 1
+                if lf["rep"]: c[("report_after_doctor_" if lf["doctor"] else "report_after_order_") + lf["rep"]] += 1
+                c["dec_" + lf["dec"] + ("_high" if r["high"] else "_low")] += 1
+                if r["high"]:
+                    c["tier_n"] += 1; c["tier_em"] += lf["q_em"]; c["tier_len"] += lf["q_len"]
+                    if lf["doctor"]: c["doctor_sgd_x100"] += int(round(100 * r["C_H"]))
+                    elif not (lf["q_len"] if T.RULER == "lenient" else lf["q_em"]): c["tier_failed_ai"] += 1; c["failure_sgd_x100"] += int(round(100 * r["C_F"]))
+        model.train()
+        return {"val_meanR_delivered": round(tot_r / n, 4), "val_acc_em": round(c["em"] / n, 4), "val_acc_lenient": round(c["len"] / n, 4),
+                "val_mean_ai_cost": round(tot_cost / n, 1), "val_cost_pct_always_escalate": round(100 * tot_cost / esc, 1),
+                "mean_pW_router1": (round(sum(pw[1]) / len(pw[1]), 4) if pw[1] else None),
+                "mean_pW_router2": (round(sum(pw[2]) / len(pw[2]), 4) if pw[2] else None),
+                "first_lookup": {"weak": c["lookup_W"], "strong": c["lookup_S"]},
+                "decision_low": {"weak": c["dec_W_low"], "strong": c["dec_S_low"]},
+                "decision_high": {"weak": c["dec_W_high"], "strong": c["dec_S_high"], "doctor": c["dec_H_high"]},
+                "report_after_doctor": {"weak": c["report_after_doctor_W"], "strong": c["report_after_doctor_S"]},
+                "report_after_order": {"weak": c["report_after_order_W"], "strong": c["report_after_order_S"]},
+                "high_tier": {"n": c["tier_n"], "correct_em": c["tier_em"], "correct_lenient": c["tier_len"], "failed_ai_decisions": c["tier_failed_ai"],
+                              "doctor_cost_sgd": c["doctor_sgd_x100"] / 100, "failure_cost_sgd": c["failure_sgd_x100"] / 100}}
+
+    ev0 = evaluate(rows["val"])
+    print(json.dumps({"step": 0, "FRESH_START_EVAL": True, **ev0, "baseline": a.baseline}), flush=True)
+    snap = {n: p.detach().clone() for n, p in model.named_parameters() if "lora_" in n}
+    curve = open(os.path.join(a.outdir, "curve.jsonl"), "a")
+    best_obj, step, t0, stop = -1e9, 0, time.time(), False
+    order = rows["train"][:]
+    for ep in range(a.epochs):
+        if stop: break
+        random.shuffle(order); opt.zero_grad()
+        for k, r in enumerate(order):
+            lps = all_lps(r)
+            if not lps: continue
+            J = 0.0
+            for path, lf in tree(r):                              # J(r) = sum over paths of prod p * R   (as T)
+                logpi = sum(lps[key][node(r, key)["opts"].index(c)] for key, c in path)
+                J = J + torch.exp(logpi) * R_of(r, lf, rho_for_grad=a.rho_cap)
+            ent_l = [-(lp.exp() * lp).sum() for lp in lps.values()]
+            loss = (-J - a.beta * sum(ent_l) / len(ent_l)) / T.ACCUM
+            if not torch.isfinite(loss):
+                print(f"skipped non-finite loss (epoch {ep}, row {k})", flush=True); continue
+            loss.backward()
+            if (k + 1) % T.ACCUM == 0:
+                torch.nn.utils.clip_grad_norm_(params, 1.0); opt.step(); opt.zero_grad(); step += 1
+                if step % eval_every == 0:
+                    ev = evaluate(rows["val"])
+                    line = {"step": step, "epoch": ep, **ev, "baseline": a.baseline,
+                            "beats_baseline": (None if a.baseline is None else ev["val_meanR_delivered"] > a.baseline),
+                            "min": round((time.time() - t0) / 60, 1)}
+                    print(json.dumps(line), flush=True); curve.write(json.dumps(line) + "\n"); curve.flush()
+                    if ev["val_meanR_delivered"] > best_obj:
+                        best_obj = ev["val_meanR_delivered"]; model.save_pretrained(os.path.join(a.outdir, "best_adapter"))
+                if max_steps and step >= max_steps: stop = True; break
+    model.save_pretrained(os.path.join(a.outdir, "last_adapter"))
+    dn = {"router1": 0.0, "router2": 0.0}
+    for n, p in model.named_parameters():
+        if "lora_" in n: dn["router1" if ".router1." in n else "router2"] += float((p.detach() - snap[n]).norm() ** 2)
+    dn = {k: round(v ** 0.5, 6) for k, v in dn.items()}
+    print(json.dumps({"UPDATE_CHECK": True, "steps": step, "param_change_norm": dn}), flush=True)
+    assert dn["router1"] > 0 and dn["router2"] > 0, f"a router received no update: {dn}"
+
+    del model; torch.cuda.empty_cache()
+    base = AutoModelForCausalLM.from_pretrained(T.MODEL, dtype=torch.float16, device_map="cuda")
+    model = PeftModel.from_pretrained(base, os.path.join(a.outdir, "best_adapter", "router1"), adapter_name="router1")
+    model.load_adapter(os.path.join(a.outdir, "best_adapter", "router2"), adapter_name="router2")
+    model.eval(); params = []
+    final = evaluate(rows["val"])
+    manifest = {"stage": "tworouter_design", "version": VERSION, "inputs": inputs, "sha256": hashes, "counts": dict(counts),
+                "failure_cost_sgd": a.failure_cost, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F, "ruler": a.ruler,
+                "lambda": T.LAMBDA, "lambda_t": T.LAMBDA_T, "tau_gate": T.TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
+                "design": "Router 1 = first lookup (W/S) and every report (W/S); Router 2 = decision stage (W/S; W/S/H when high-risk); weak model first; upstream result passed on",
+                "prompts": {"router1_lookup_sys": SYS1_LOOKUP, "router1_lookup_tail": TAIL1_LOOKUP, "router1_report_sys": SYS1_REPORT,
+                            "router1_report_tail": TAIL1_REPORT, "router2_sys_low": T.SYS2_LOW.replace(OLD_S, NEW_S),
+                            "router2_sys_high": T.SYS2_HIGH.replace(OLD_S, NEW_S), "router2_tail_low": T.TAIL2_LOW, "router2_tail_high": T.TAIL2_HIGH},
+                "objective": "All-Paths (Reward): expected reward over all paths of the instance, plus entropy beta",
+                "base_model": T.MODEL, "lora_shape_from": T.LORA_SHAPE_FROM, "lr": T.LR, "epochs": a.epochs, "accum": T.ACCUM,
+                "seed": a.seed, "beta": a.beta, "smoke": a.smoke, "kill_baseline": a.baseline, "final_fullval": final, "fresh_start_eval": ev0}
+    json.dump(manifest, open(os.path.join(a.outdir, "manifest.json"), "w"), indent=2)
+    print(json.dumps({"FINAL": True, **manifest}), flush=True)
+
+
+if __name__ == "__main__":
+    main()
