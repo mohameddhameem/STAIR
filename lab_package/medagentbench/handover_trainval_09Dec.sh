@@ -7,12 +7,18 @@
 cd /mnt/hdd/jonathan/STAIR
 G=lab_package/medagentbench/tworouter_doctor_continuations.py; R=/mnt/hdd/jonathan/runs/mab; V=/mnt/hdd/jonathan/vllm-env2/bin/vllm
 echo "generator sha $(sha256sum $G | cut -c1-12)"
-if pgrep -u $USER -f "vllm serve|tworouter_trainer|tworouter_test_read" > /dev/null; then echo "one of our runs or model servers is still going - stop"; exit 1; fi
-FREE=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
-if [ "$FREE" -lt 44000 ]; then echo "GPU free $FREE MiB, need 44000 - stop"; exit 1; fi
+if pgrep -u $USER -f "tworouter_trainer|tworouter_test_read|tworouter_doctor_continuations|tworouter_lookup_branches" > /dev/null; then echo "one of our runs is still going - stop"; exit 1; fi
+if pgrep -u $USER -f "vllm serve Qwen/Qwen2.5-72B" > /dev/null; then echo "our strong-model server is already running - using it"
+elif pgrep -u $USER -f "vllm serve" > /dev/null; then echo "another model server of ours is running - stop it first"; exit 1
+else FREE=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
+  if [ "$FREE" -lt 44000 ]; then echo "GPU free $FREE MiB, need 44000 - stop"; exit 1; fi
+fi
 serve() {
   M=$1; W=$2; shift 2
-  HF_HUB_OFFLINE=1 HF_HOME=/mnt/hdd/jonathan/hf_cache nohup $V serve $M "$@" --port 8000 > $R/serve_handover_trainval_$W.log 2>&1 &
+  if ! pgrep -u $USER -f "vllm serve $M" > /dev/null; then
+    HF_HUB_OFFLINE=1 HF_HOME=/mnt/hdd/jonathan/hf_cache nohup $V serve $M "$@" --port 8000 > $R/serve_handover_trainval_$W.log 2>&1 &
+    sleep 60                                   # give the server time to appear before the first check (9 Dec: checked too early)
+  fi
   for i in $(seq 1 120); do
     if curl -s -m 10 http://localhost:8000/v1/models | grep -q "$W"; then echo "$(date +%H:%M) $W model ready"; return 0; fi
     if ! pgrep -u $USER -f "vllm serve" > /dev/null; then echo "$(date +%H:%M) model server stopped while loading - see $R/serve_handover_trainval_$W.log"; return 1; fi
