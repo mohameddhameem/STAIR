@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_design_trainer_DRAFT.py — VERSION: v1.1 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
+# tworouter_design_trainer_DRAFT.py — VERSION: v1.2 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
 # EXPERIMENT 3 of the plan: two routers under the design decided on 9 Dec 2026, human escalation, priced.
 #   Routing method (Jonathan, 9 Dec 18:25): weak model first at every stage; the router keeps the weak model's result
 #   or escalates; the downstream stage receives the upstream RESULT.
@@ -25,13 +25,13 @@
 #   - a weak model's own final answer after its own order has no stored alternative: the weak model keeps it.
 # Objective, optimiser, LoRA shape, seed handling: as T (All-Paths (Reward): expected reward over all paths).
 # USAGE (dry run, no GPU, writes nothing):
-#   <slr-env python> tworouter_design_trainer_DRAFT.py --failure-cost 50 --dry-run
+#   <slr-env python> tworouter_design_trainer_DRAFT.py --dry-run
 # =============================================================================
 import os, sys, json, time, random, argparse, collections, itertools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer_v097_DRAFT as T
 
-VERSION = "tworouter_design_trainer v1.1 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
+VERSION = "tworouter_design_trainer v1.2 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
 RUNS = T.RUNS_MAB
 LOOKUP_OUT = f"{RUNS}/lookup_outcomes_v1.json"
 REPORT_AFTER_ORDER = f"{RUNS}/report_after_order_weak_v01/overall.json"
@@ -230,7 +230,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default=None)
     ap.add_argument("--price", choices=["lower", "central", "operating"], default="operating")
-    ap.add_argument("--failure-cost", type=float, required=True, dest="failure_cost", help="failure cost C_F in SGD on every high-risk task")
+    ap.add_argument("--failure-cost", type=float, default=None, dest="failure_cost",
+                    help="override: failure cost C_F in SGD on every high-risk task. Default (v1.2, Jonathan 9 Dec 19:08): the price file's "
+                         "--price setting, 'operating' = the original cost (event SGD 13,000 -> C_F about SGD 657 / 661 per failed decision)")
     ap.add_argument("--ruler", choices=["em", "lenient"], default="lenient")
     ap.add_argument("--rho-cap", type=float, default=None, dest="rho_cap")
     ap.add_argument("--epochs", type=int, default=40)
@@ -249,8 +251,10 @@ def main():
     print(VERSION, flush=True); print("[design hashes] " + json.dumps({k: v[:12] for k, v in hashes.items()}), flush=True)
 
     rho, C_H, C_F = T.load_prices(a.price)
-    C_F = {task: float(a.failure_cost) for task in C_F}; rho = {task: a.failure_cost / C_H[task] for task in C_H}
-    print(f"[design prices] failure cost SGD {a.failure_cost:g}: rho={ {k: round(v, 3) for k, v in rho.items()} }  doctor cost C_H={C_H}", flush=True)
+    if a.failure_cost is not None:
+        C_F = {task: float(a.failure_cost) for task in C_F}; rho = {task: a.failure_cost / C_H[task] for task in C_H}
+    print(f"[design prices] failure cost per failed AI decision C_F={ {k: round(v, 2) for k, v in C_F.items()} } SGD "
+          f"({'override' if a.failure_cost is not None else 'price file, setting ' + a.price}): rho={ {k: round(v, 3) for k, v in rho.items()} }  doctor cost C_H={C_H}", flush=True)
     rows = T.build_rows(rho, C_H, C_F, True, router2_only=True, report_stage=True, ruler=a.ruler)
     counts = extend_rows(rows, need_report_after_order=not a.dry_run)
     print("[design] " + json.dumps(dict(sorted(counts.items())), indent=1), flush=True)
@@ -298,7 +302,7 @@ def main():
     from transformers import AutoTokenizer, AutoModelForCausalLM
     from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
     if a.outdir is None:
-        a.outdir = f"{RUNS}/tworouter_design_cf{a.failure_cost:g}_{a.ruler}_s{a.seed}"
+        a.outdir = f"{RUNS}/tworouter_design_" + (f"cf{a.failure_cost:g}" if a.failure_cost is not None else a.price) + f"_{a.ruler}_s{a.seed}"
     if a.smoke: a.outdir = a.outdir.rstrip("/") + "_smoke"
     if os.path.exists(a.outdir) and not a.smoke:
         raise SystemExit(f"REFUSING: {a.outdir} exists — a registered run dir is never re-entered; pass a new --outdir")
