@@ -8,6 +8,7 @@ RUNS = ["aida_unpriced_s18", "aida_unpriced_s19"] + ["aida_cf%s" % p for p in (1
 RUNS += ["aida_cf50_s18", "aida_cf50_s19", "aida_cf500_s18", "aida_cf500_s19"]   # 8 Dec: more seeds of the priced router
 RUNS += ["aida_cf25_s18", "aida_cf25_s19"]   # 9 Dec: seeds just below the switch
 RUNS += ["aida_hoB_cf50_s17", "aida_hoB_cf50_s18", "aida_hoB_cf50_s19"]   # 9 Dec: new hand-over for the report after the doctor
+RUNS += ["aida_hoB_cf%s_s17" % p for p in (10, 25, 100, 500)]   # 9 Dec: failure costs rerun with the upstream result passed on
 for n in RUNS:
     d = os.path.join(R, n)
     if not os.path.isdir(d):
