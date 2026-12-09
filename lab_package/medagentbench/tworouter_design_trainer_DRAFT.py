@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_design_trainer_DRAFT.py — VERSION: v1.0 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
+# tworouter_design_trainer_DRAFT.py — VERSION: v1.1 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
 # EXPERIMENT 3 of the plan: two routers under the design decided on 9 Dec 2026, human escalation, priced.
 #   Routing method (Jonathan, 9 Dec 18:25): weak model first at every stage; the router keeps the weak model's result
 #   or escalates; the downstream stage receives the upstream RESULT.
@@ -15,6 +15,8 @@
 #   (b) Router 1 routes the report: after the doctor's decision (stored hand-over runs of 8-9 Dec) and after the
 #       strong model's order (experiment 2, report_after_order_weak_v01).
 #   (c) prompts reworded for (a) and (b); everything else is T's text.
+# v1.1 (Jonathan 9 Dec 19:06): at the report after the doctor, Router 1 is shown the decision and the upstream result only
+#   (the doctor's lines and the prepared report), not the weak model's lookups - the routing method, no reason to show more.
 # Stored-outcome approximations, each printed in the dry run:
 #   - "strong model takes the decision" is scored by the strong model's own stored attempt (after a strong first
 #     lookup this is exact where the strong lookup equals the first turn of that attempt; counted in the dry run).
@@ -29,7 +31,7 @@ import os, sys, json, time, random, argparse, collections, itertools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer_v097_DRAFT as T
 
-VERSION = "tworouter_design_trainer v1.0 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
+VERSION = "tworouter_design_trainer v1.1 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
 RUNS = T.RUNS_MAB
 LOOKUP_OUT = f"{RUNS}/lookup_outcomes_v1.json"
 REPORT_AFTER_ORDER = f"{RUNS}/report_after_order_weak_v01/overall.json"
@@ -114,7 +116,9 @@ def extend_rows(rows, need_report_after_order=True):
             if r.get("rstage"):
                 rs_ = r["rstage"]; old_tail = "\nThis step is: final answer" + T.TAIL2_LOW
                 assert rs_["user"].endswith(old_tail)
-                rs_["user"] = rs_["user"][:-len(old_tail)] + "\nThis step is: report" + TAIL1_REPORT
+                head, rest = rs_["user"][:-len(old_tail)].split("Transcript so far:\n", 1)
+                i = rest.index("\nDoctor: ")                 # v1.1: the report router sees the decision and the upstream result only,
+                rs_["user"] = head + "Transcript so far:\n" + rest[i + 1:] + "\nThis step is: report" + TAIL1_REPORT   # not the weak model's lookups
                 rs_["sys"] = SYS1_REPORT; rs_["router"] = 1; rs_["stype"] = "report (after the doctor)"
                 c[f"{sp} report after the doctor"] += 1
             # (b) the report after the strong model's order: Router 1
