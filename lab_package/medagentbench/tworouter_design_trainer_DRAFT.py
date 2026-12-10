@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_design_trainer_DRAFT.py — VERSION: v1.2 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
+# tworouter_design_trainer_DRAFT.py — VERSION: v1.3 DRAFT 2026-12-09 (for Jonathan's three checks; NOT yet run)
 # EXPERIMENT 3 of the plan: two routers under the design decided on 9 Dec 2026, human escalation, priced.
 #   Routing method (Jonathan, 9 Dec 18:25): weak model first at every stage; the router keeps the weak model's result
 #   or escalates; the downstream stage receives the upstream RESULT.
@@ -31,7 +31,7 @@ import os, sys, json, time, random, argparse, collections, itertools
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_trainer_v097_DRAFT as T
 
-VERSION = "tworouter_design_trainer v1.2 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
+VERSION = "tworouter_design_trainer v1.3 DRAFT 2026-12-09 (two routers by stage type: Router 1 lookups + report, Router 2 decision; first-lookup escalation from lookup_outcomes_v1; report after the strong model's order from experiment 2; layer on tworouter_trainer v0.9.7)"
 RUNS = T.RUNS_MAB
 LOOKUP_OUT = f"{RUNS}/lookup_outcomes_v1.json"
 REPORT_AFTER_ORDER = f"{RUNS}/report_after_order_weak_v01/overall.json"
@@ -239,6 +239,9 @@ def main():
     ap.add_argument("--baseline", type=float, default=None, help="bar: best fixed policy on validation (printed by --dry-run)")
     ap.add_argument("--seed", type=int, default=T.SEED)
     ap.add_argument("--beta", type=float, default=T.BETA)
+    ap.add_argument("--no-human", action="store_true", dest="no_human",
+                    help="v1.3: all-AI version of the design - no doctor option anywhere and no failure price (T's --no-human): "
+                         "Router 1 first lookup + report after an order, Router 2 weak / strong at every decision")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--dry-run", action="store_true", dest="dry_run")
     a = ap.parse_args()
@@ -255,8 +258,11 @@ def main():
         C_F = {task: float(a.failure_cost) for task in C_F}; rho = {task: a.failure_cost / C_H[task] for task in C_H}
     print(f"[design prices] failure cost per failed AI decision C_F={ {k: round(v, 2) for k, v in C_F.items()} } SGD "
           f"({'override' if a.failure_cost is not None else 'price file, setting ' + a.price}): rho={ {k: round(v, 3) for k, v in rho.items()} }  doctor cost C_H={C_H}", flush=True)
-    rows = T.build_rows(rho, C_H, C_F, True, router2_only=True, report_stage=True, ruler=a.ruler)
+    rows = T.build_rows(rho, C_H, C_F, True, router2_only=True, report_stage=True, ruler=a.ruler, no_human=a.no_human)
     counts = extend_rows(rows, need_report_after_order=not a.dry_run)
+    if a.no_human:
+        assert not any(r["high"] or r.get("rstage") for rs in rows.values() for r in rs), "--no-human: a doctor option survived"
+        print("[design] --no-human: no doctor option and no failure price on any instance (all-AI version of the design)", flush=True)
     print("[design] " + json.dumps(dict(sorted(counts.items())), indent=1), flush=True)
     n_paths = 0
     for sp in ("train", "val"):
@@ -290,7 +296,7 @@ def main():
             for k, v in top[:6]: print(f"   {k}: {v:+.4f}")
             print(f"   always-weak {A[('W','W','W','W')]:+.4f} | T6b-like (W, S, H, W) {A[('W','S','H','W')]:+.4f} | best fixed policy {top[0][0]} = {top[0][1]:+.4f}"
                   + ("   <- --baseline = this value (validation)" if sp == "val" else ""), flush=True)
-        ex = next(r for r in rows["val"] if r["lk"] and r["high"])
+        ex = next(r for r in rows["val"] if r["lk"] and (r["high"] or a.no_human) and r["task"] in ("task5", 5))
         print(f"\n[paths of {ex['tid']}] (path | exact | lenient | AI cost | reward)")
         for p, lf in tree(ex):
             print("   " + " ".join(f"{k}:{c}" for k, c in p) + f" | {lf['q_em']} | {lf['q_len']} | {lf['cost']:.1f} | {R_of(ex, lf):+.4f}")
@@ -302,7 +308,7 @@ def main():
     from transformers import AutoTokenizer, AutoModelForCausalLM
     from peft import PeftModel, PeftConfig, get_peft_model, LoraConfig
     if a.outdir is None:
-        a.outdir = f"{RUNS}/tworouter_design_" + (f"cf{a.failure_cost:g}" if a.failure_cost is not None else a.price) + f"_{a.ruler}_s{a.seed}"
+        a.outdir = f"{RUNS}/tworouter_design_" + ("nohuman" if a.no_human else (f"cf{a.failure_cost:g}" if a.failure_cost is not None else a.price)) + f"_{a.ruler}_s{a.seed}"
     if a.smoke: a.outdir = a.outdir.rstrip("/") + "_smoke"
     if os.path.exists(a.outdir) and not a.smoke:
         raise SystemExit(f"REFUSING: {a.outdir} exists — a registered run dir is never re-entered; pass a new --outdir")
@@ -423,7 +429,7 @@ def main():
     model.eval(); params = []
     final = evaluate(rows["val"])
     manifest = {"stage": "tworouter_design", "version": VERSION, "inputs": inputs, "sha256": hashes, "counts": dict(counts),
-                "failure_cost_sgd": a.failure_cost, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F, "ruler": a.ruler,
+                "no_human": a.no_human, "failure_cost_sgd": a.failure_cost, "rho_by_task": rho, "C_H_by_task": C_H, "C_F_by_task": C_F, "ruler": a.ruler,
                 "lambda": T.LAMBDA, "lambda_t": T.LAMBDA_T, "tau_gate": T.TAU_GATE, "rho_cap_in_gradient": a.rho_cap,
                 "design": "Router 1 = first lookup (W/S) and every report (W/S); Router 2 = decision stage (W/S; W/S/H when high-risk); weak model first; upstream result passed on",
                 "prompts": {"router1_lookup_sys": SYS1_LOOKUP, "router1_lookup_tail": TAIL1_LOOKUP, "router1_report_sys": SYS1_REPORT,
