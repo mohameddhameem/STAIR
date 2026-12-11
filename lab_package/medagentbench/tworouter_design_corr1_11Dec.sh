@@ -5,6 +5,9 @@
 # test is not read by this script.
 #   bash lab_package/medagentbench/tworouter_design_corr1_11Dec.sh check   hashes + dry run (no GPU, writes nothing)
 #   bash lab_package/medagentbench/tworouter_design_corr1_11Dec.sh run     smoke, training, validation line (in tmux)
+#   bash lab_package/medagentbench/tworouter_design_corr1_11Dec.sh run120  added 13:45: the SAME all-AI full method with the
+#        REGISTERED penalty (no correction) trained for 120 epochs instead of 40, validation only - separates "trained too
+#        briefly" from "the penalty" (the 120-epoch variant of the doctor row gained 0.028 validation reward at 13:28)
 cd /mnt/hdd/jonathan/STAIR
 PY="/mnt/hdd/jonathan/slr-env/bin/python"; export PYTHONPATH=/mnt/hdd/jonathan/pyshim:/mnt/hdd/jonathan/STAIR/common HF_HUB_OFFLINE=1
 T=lab_package/medagentbench/tworouter_design_trainer_v16_DRAFT.py; R=/mnt/hdd/jonathan/runs/mab; B=0.1
@@ -16,7 +19,8 @@ if [ "$1" = check ]; then
   $PY $T --no-human --ruler em --dry-run 2>&1 | grep -E "always-weak|^\[paths of|^   [0-9b]:" | cut -c1-330
   exit 0
 fi
-if [ "$1" != run ]; then echo "say check or run"; exit 1; fi
+if [ "$1" = run120 ]; then OPT="--no-human --ruler em --epochs 120"; N=tworouter_design_nohuman_em_beta${B}_ep120_s17
+elif [ "$1" != run ]; then echo "say check, run or run120"; exit 1; fi
 if [ -e $R/$N ]; then echo "$N exists - stop"; exit 1; fi
 BAR=$($PY $T $OPT --dry-run 2>&1 | python3 -c "import re,sys; m=re.findall(r'= ([+-]\d+\.\d+)\s+<- --baseline', sys.stdin.read()); print(m[-1] if m else '')")
 if [ -z "$BAR" ]; then echo "no bar from the dry run - stop"; exit 1; fi
