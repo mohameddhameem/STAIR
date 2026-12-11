@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tworouter_design_test_read_DRAFT.py — v1.1 DRAFT 2026-12-11 (for Jonathan's three checks; NOT yet run)
+# tworouter_design_test_read_DRAFT.py — v1.2 DRAFT 2026-12-11 (for Jonathan's three checks; NOT yet run)
 # The ONE held-out read of an experiment 3 run (tworouter_design_trainer_DRAFT.py): the two trained routers decide
 # greedily on the 150 held-out instances; outcomes are the stored ones, exactly as in training (module D, unchanged).
 # Guards: refuses if the run has no manifest, if validation did not beat the declared bar, if the prices / ruler in the
@@ -14,7 +14,7 @@ import os, sys, json, argparse, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_design_trainer_DRAFT as D
 T = D.T
-VERSION = "tworouter_design_test_read v1.1 DRAFT 2026-12-11"
+VERSION = "tworouter_design_test_read v1.2 DRAFT 2026-12-11"
 
 
 def main():
@@ -24,6 +24,8 @@ def main():
     ap.add_argument("--failure-cost", type=float, default=None, dest="failure_cost")
     ap.add_argument("--ruler", choices=["em", "lenient"], default="lenient")
     ap.add_argument("--no-human", action="store_true", dest="no_human", help="v1.1: read of an all-AI (--no-human) training run")
+    ap.add_argument("--fix-router1", action="store_true", dest="fix_router1")
+    ap.add_argument("--fix-router2", action="store_true", dest="fix_router2")
     ap.add_argument("--dry-run", action="store_true", dest="dry_run")
     a = ap.parse_args()
     T.RULER = a.ruler; T.HANDOVER_B = True; T.UNPRICED = False
@@ -37,7 +39,7 @@ def main():
         if man.get("smoke"): raise SystemExit("REFUSING: this is a smoke run")
         bar, v = man.get("kill_baseline"), man["final_fullval"]["val_meanR_delivered"]
         if bar is None or not v > bar: raise SystemExit(f"REFUSING: validation {v} did not beat the declared bar {bar} — no held-out read")
-        assert man["ruler"] == a.ruler and man["failure_cost_sgd"] == a.failure_cost and bool(man.get("no_human")) == a.no_human, "ruler / failure cost / --no-human differ from the training run"
+        assert man["ruler"] == a.ruler and man["failure_cost_sgd"] == a.failure_cost and bool(man.get("no_human")) == a.no_human and bool(man.get("fix_router1")) == a.fix_router1 and bool(man.get("fix_router2")) == a.fix_router2, "ruler / failure cost / --no-human / fixed router differ from the training run"
         print(f"{VERSION} | run {a.run_dir} | validation {v} > bar {bar}", flush=True)
 
     rho, C_H, C_F = T.load_prices(a.price)
@@ -45,7 +47,7 @@ def main():
         C_F = {t: float(a.failure_cost) for t in C_F}; rho = {t: a.failure_cost / C_H[t] for t in C_H}
     if man: assert all(abs(man["rho_by_task"][t] - rho[t]) < 1e-9 for t in rho), "prices differ from the training run"
     rows = T.build_rows(rho, C_H, C_F, True, splits=("test",), router2_only=True, report_stage=True, ruler=a.ruler, no_human=a.no_human)
-    counts = D.extend_rows(rows, need_report_after_order=not a.dry_run)
+    counts = D.extend_rows(rows, need_report_after_order=not a.dry_run, fix_router1=a.fix_router1, fix_router2=a.fix_router2)
     test = rows["test"]; assert len(test) == 150, len(test)
     print("[held-out] " + json.dumps(dict(sorted(counts.items())), indent=1), flush=True)
     n_paths = sum(len(D.tree(r)) for r in test)
@@ -106,7 +108,7 @@ def main():
     with open(os.path.join(a.run_dir, "test_scores.jsonl"), "w") as f:
         for ln in lines: f.write(json.dumps(ln) + "\n")
     json.dump({"version": VERSION, "run_dir": a.run_dir, "trainer_version": man["version"], "script_sha": T.sha256(os.path.abspath(__file__)),
-               "ruler": a.ruler, "no_human": a.no_human, "price": a.price, "failure_cost_sgd": a.failure_cost, "results": res}, open(out_m, "w"), indent=2)
+               "ruler": a.ruler, "no_human": a.no_human, "fix_router1": a.fix_router1, "fix_router2": a.fix_router2, "price": a.price, "failure_cost_sgd": a.failure_cost, "results": res}, open(out_m, "w"), indent=2)
     h = res["high_tier"]
     print(f"HELD-OUT (one read): exact {res['acc_pct_em']} % | lenient {res['acc_pct_lenient']} % | AI cost {res['cost_pct_always_escalate']} % of always-escalate | "
           f"first lookup: weak {c['lookup_W']}, strong {c['lookup_S']} | high-risk decisions: doctor {c['dec_H_high']} of {h['n']}, weak {c['dec_W_high']}, strong {c['dec_S_high']}, "
