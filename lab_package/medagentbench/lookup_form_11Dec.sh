@@ -30,9 +30,12 @@ if [ $MODE = smoke ]; then
   python3 $G --smoke 2>&1 | cut -c1-400; echo "$(date +%H:%M) smoke exit=${PIPESTATUS[0]} (model server left running for the full run)"
   python3 - $R/lookup_branches_form_v01_SMOKE/weak.jsonl <<'PYEOF'
 import json, sys
+S = {r["index"]: r for r in json.load(open("/mnt/hdd/jonathan/medagentbench/outputs/MedAgentBenchv1/qwen2.5-72b-local/medagentbench-std/overall.json"))["custom"]["raw_results"]}
 for r in map(json.loads, open(sys.argv[1])):
     turns = [m["content"].strip()[:160] for m in r["history"] if m.get("actor") == "weak model"]
+    so = S[r["index"]]; sa = [m["content"].strip()[:160] for m in so["history"] if m["role"] == "agent"]
     print(r["id"], "|", r["status"], "| rounds", r["continuation_rounds"], "| weak model wrote:", " // ".join(turns))
+    print("      for comparison, the strong model's own attempt:", so["status"], "|", " // ".join(sa[1:]))
 PYEOF
 else
   python3 $G 2>&1 | cut -c1-400; E=${PIPESTATUS[0]}

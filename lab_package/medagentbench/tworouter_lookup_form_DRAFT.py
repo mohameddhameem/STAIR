@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-# tworouter_lookup_form_DRAFT.py v0.1 DRAFT (11 Dec 2026) — for Jonathan's three checks; nothing has been run with it.
+# tworouter_lookup_form_DRAFT.py v0.2 DRAFT (11 Dec 2026) — for Jonathan's three checks.
+# v0.2 (after the smoke of 10:56 with v0.1, 4 instances): the answer form now says that a date or text goes in double
+#   quotes (v0.1's "bare values only" made the weak model drop the quotes of a date: FINISH([5.9, 2023-11-09T03:05:00+00:00]),
+#   which the checker cannot read); the smoke now takes train and validation instances only.
 # CORRECTION 2 of the diagnosis of 11 Dec 08:54 (Jonathan, 10:44: "let's test with two corrections"): when the first
 # lookup is escalated to the strong model, the weak model continues from the strong model's result WITH a hand-over
 # text — the guideline to use the upstream result and the form of the final answer — as the report after the doctor has
@@ -19,12 +22,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tworouter_doctor_continuations as G
 import tworouter_lookup_branches_DRAFT as LB
 
-VERSION = "tworouter_lookup_form v0.1 DRAFT 2026-12-11"
+VERSION = "tworouter_lookup_form v0.2 DRAFT 2026-12-11"
 STRONG_LOOKUPS = "/mnt/hdd/jonathan/runs/mab/lookup_branches_v01/strong.jsonl"
 GUIDE = (" Guideline: the result of the lookup is provided above. Use that result as it is and do not repeat the lookup."
          " Carry out only what remains of the task.")
-FORM  = (" Give the final answer in the form FINISH([value1, value2, ...]) using bare values only: a number as a number"
-         " without units or symbols, and no sentences.")
+FORM  = (" Give the final answer in the form FINISH([value1, value2, ...]): a number as a number without units or symbols,"
+         " a date or text in double quotes, and no sentences.")
 
 def main():
     ap = argparse.ArgumentParser()
@@ -56,7 +59,10 @@ def main():
                 x = m["content"]; print(f"[{m['actor']}] {x if len(x) < 900 else x[:350] + ' ... ' + x[-450:]}")
             print(f"[weak model] <- continues here for up to {LB.ROUND_CAP - 1} rounds")
         print("\n[dry-run] OK — no model call, nothing written"); return
-    if a.smoke: items = items[:2] + [x for x in items if data[x[0]]["id"].startswith("task10")][:2]; a.outdir += "_SMOKE"
+    if a.smoke:
+        tv = [x for x in items if split_of[x[0]] != "test"]                       # v0.2: the smoke never touches held-out instances
+        items = [x for x in tv if data[x[0]]["id"].startswith("task10")][:2] + [x for x in tv if data[x[0]]["id"].startswith("task5")][:1] + tv[:1]
+        a.outdir += "_SMOKE"
     os.makedirs(a.outdir, exist_ok=True)
     utils, refsol = G.load_refsol()
     path = f"{a.outdir}/weak.jsonl"
