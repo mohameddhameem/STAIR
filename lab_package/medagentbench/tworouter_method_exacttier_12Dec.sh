@@ -8,7 +8,7 @@
 # (70.67 @ 43.4, doctor 15 of 30, 2 failed). Nothing forces the doctor: the routers decide.
 # The run: wait for 9 GB of free GPU memory; smoke; bar = best fixed policy on validation from its own dry run; training;
 # the ONE held-out read only if validation beats the bar; then the by-task table. Skipped if the run folder exists.
-#   bash lab_package/medagentbench/tworouter_method_exacttier_12Dec.sh check   prices, routes of the two high-risk task types, bar, read dry run (no GPU)
+#   bash lab_package/medagentbench/tworouter_method_exacttier_12Dec.sh check   prices, routes of every task type, bar, read dry run (no GPU)
 #   bash lab_package/medagentbench/tworouter_method_exacttier_12Dec.sh run     the run (in tmux)
 cd /mnt/hdd/jonathan/STAIR
 PY="/mnt/hdd/jonathan/slr-env/bin/python"; export PYTHONPATH=/mnt/hdd/jonathan/pyshim:/mnt/hdd/jonathan/STAIR/common HF_HUB_OFFLINE=1
@@ -25,7 +25,7 @@ job() {  # name | seed | options shared by trainer and read
   if [ -e $R/$N ]; then echo "$(date +%H:%M) $N SKIPPED - run folder exists"; return; fi
   BAR=$(bar $SHARED); if [ -z "$BAR" ]; then echo "$(date +%H:%M) $N SKIPPED - no bar from the dry run"; return; fi
   if [ "$MODE" = check ]; then
-    $PY $T $SHARED --dry-run 2>&1 | grep -E 'design prices|routes by task type|^   (task)?(5|9) \|' | cut -c1-260
+    $PY $T $SHARED --dry-run 2>&1 | grep -E 'design prices|routes by task type|^   (task)?[0-9]+ \|' | cut -c1-260
     echo "CHECK $N | bar $BAR | seed $SEED | ${SHARED:-(no option: AI -> Human -> AI with costs)} | read dry run: $($PY $RD $SHARED --dry-run 2>&1 | grep -E 'paths over|REFUS|Error' | cut -c1-120)"; return; fi
   if ! wait_gpu; then echo "$(date +%H:%M) $N SKIPPED - GPU memory not free within 12 hours"; return; fi
   rm -rf $R/${N}_smoke
