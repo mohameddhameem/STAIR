@@ -1340,3 +1340,5 @@ ROUTING LEVEL: stage-level (trainer v2.2 cd43a88fb73d, read b9aef052578d, both u
 - PREDICTION E4: HELD — on tasks 1, 2, 3, 4, 6, 7, 8 and 10 the exact and lenient counts are identical on every route, so the low-risk routes and their rewards are those of the lenient runs.
 - The routes are those of the stage-level path tree of trainer v2.0 to v2.2 (unchanged code); known display fault unchanged: on tasks 3 and 8 the first stage is printed as "lookup" although it is the decision stage.
 - NOT LAUNCHED at the time of this entry; launch is Jonathan's.
+
+**TWO-ROUTER EXACT-MATCH RUN LAUNCHED 19:28 SGT, 12 Dec 2026** (Jonathan's launch; tmux `emtier` created 19:28:30; log `tworouter_method_exacttier_run_12Dec.log`, first line "19:28 exact-match tier run run | trainer sha cd43a88fb73d | read sha b9aef052578d | beta 0.1"). One run, `tworouter_method_operating_emtier_beta0.1_s17`; stage-level routing; guarded against a second copy (tmux session check and flock).
