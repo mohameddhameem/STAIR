@@ -25,7 +25,7 @@ job() {  # name | seed | options shared by trainer and read
   if [ -e $R/$N ]; then echo "$(date +%H:%M) $N SKIPPED - run folder exists"; return; fi
   BAR=$(bar $SHARED); if [ -z "$BAR" ]; then echo "$(date +%H:%M) $N SKIPPED - no bar from the dry run"; return; fi
   if [ "$MODE" = check ]; then
-    $PY $T $SHARED --dry-run 2>&1 | grep -E 'design prices|routes by task type|^   task(5|9) \|' | cut -c1-260
+    $PY $T $SHARED --dry-run 2>&1 | grep -E 'design prices|routes by task type|^   (task)?(5|9) \|' | cut -c1-260
     echo "CHECK $N | bar $BAR | seed $SEED | ${SHARED:-(no option: AI -> Human -> AI with costs)} | read dry run: $($PY $RD $SHARED --dry-run 2>&1 | grep -E 'paths over|REFUS|Error' | cut -c1-120)"; return; fi
   if ! wait_gpu; then echo "$(date +%H:%M) $N SKIPPED - GPU memory not free within 12 hours"; return; fi
   rm -rf $R/${N}_smoke
