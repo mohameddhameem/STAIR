@@ -1444,3 +1444,11 @@ RUN 2 — `onerouter_aida_operating_em_s17`
 **CHECK OF THE TWO EXACT-MATCH ABLATION RUNS — 14 Dec 2026, 10:02–10:03 SGT (Jonathan's paste 10:04; log `exact_ablation_runs_check_14Dec.log`).** Script b066e199ec8e on the lab = pushed file. Run 1 (stage-level): trainer cd43a88fb73d, read b9aef052578d; bar +0.2696 (equal to the lenient-scoring bar of 11 Dec); `--fix-router1 --ruler em`, trainer only `--rho-cap 15`; read dry run 240 paths over 150 held-out instances, no refusal. Run 2 (TASK-LEVEL): trainer f5a37fcc5e83, read 59b3c1228ef7 (the files of 9 Dec); bar +0.2063 (equal to the bar of the 9 Dec run); `ruler=em`, doctor_then_report=True, rho 140.786 / 87.214; "[dry-run] OK — nothing written". Clean. Not launched at the time of this entry.
 
 **THE TWO EXACT-MATCH ABLATION RUNS LAUNCHED 10:05 SGT, 14 Dec 2026** (Jonathan's launch; tmux `emabl` created 10:05:11; log `exact_ablation_runs_run_14Dec.log`). Run 1 (stage-level, decision router only): smoke OK 10:06; training started 10:06 with bar +0.2696, `--fix-router1 --ruler em --rho-cap 15 --seed 17`. Run 2 (task-level) follows in the same session.
+
+## OUTCOME — RUN 1 OF THE EXACT-MATCH ABLATION RUNS: DECISION ROUTER ONLY, EXACT MATCH IN TRAINING (14 Dec 2026; training 10:06–10:21 SGT; read from Jonathan's paste of 10:28)
+ROUTING LEVEL: stage-level. SCORING IN TRAINING: exact match. Run `tworouter_method_operating_fixR1_emtier_cap15_beta0.1_s17` (trainer cd43a88fb73d, read b9aef052578d; `--fix-router1 --ruler em --rho-cap 15`, seed 17).
+- VALIDATION: reward 0.3581 against the bar 0.2696 — MET. 60.0 % exact @ 29.0 %; high-risk decisions doctor 12 of 12; failed AI 0.
+- HELD-OUT (the one read): **59.33 % exact, 60.0 % lenient, AI cost 28.6 %; doctor on 30 of 30 high-risk decisions; failed AI decisions 0; doctor SGD 183.75; tier 29 exact / 30 lenient.** By task (exact of 15): 15, 12, 15, 3, 14, 0, 0, 15, 15, 0.
+- PREDICTIONS A1 (bar met), A2 (doctor 28 to 30, 0 failed), A3 (57 to 61 % at 20 to 30 %): ALL HELD.
+- Against the lenient-trained run of 11 Dec (59.33 % @ 28.8 %, doctor 30, 0 failed): the same result; the scoring in training does not matter when the lookups stay with the weak model.
+- Run 2 (task-level, `onerouter_aida_operating_em_s17`) started 10:21 with bar +0.2063.
