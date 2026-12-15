@@ -1452,3 +1452,11 @@ ROUTING LEVEL: stage-level. SCORING IN TRAINING: exact match. Run `tworouter_met
 - PREDICTIONS A1 (bar met), A2 (doctor 28 to 30, 0 failed), A3 (57 to 61 % at 20 to 30 %): ALL HELD.
 - Against the lenient-trained run of 11 Dec (59.33 % @ 28.8 %, doctor 30, 0 failed): the same result; the scoring in training does not matter when the lookups stay with the weak model.
 - Run 2 (task-level, `onerouter_aida_operating_em_s17`) started 10:21 with bar +0.2063.
+
+## OUTCOME — RUN 2 OF THE EXACT-MATCH ABLATION RUNS: TASK-LEVEL ONE ROUTER, EXACT MATCH IN TRAINING (14 Dec 2026; training 10:21–10:29 SGT, held-out read 10:29; read from Jonathan's paste of 15 Dec 16:33)
+ROUTING LEVEL: TASK-LEVEL (ablation slide only; approved 14 Dec 09:59). SCORING IN TRAINING: exact match. Run `onerouter_aida_operating_em_s17` (trainer f5a37fcc5e83, read 59b3c1228ef7; `--price operating --rho-cap 15 --explore-below-gate-only --doctor-then-report --ruler em --explore-epochs 10`, seed 17).
+- VALIDATION: reward 0.3101 against the bar 0.2063 — MET. 78.33 % exact; tier: doctor 12 of 12, failed 0.
+- HELD-OUT (the one read): **76.67 % exact, AI cost 62.7 % of always-escalate; doctor on 30 of 30 high-risk decisions; failed AI decisions 0; doctor SGD 183.75; tier correct 29.**
+- PREDICTIONS B1 (bar met), B2 (doctor 28 to 30, 0 to 1 failed), B3 (74 to 78 % at 55 to 70 %): ALL HELD.
+- Against the lenient-trained run of 9 Dec (76.67 % @ 62.7 %, doctor 30, 0 failed): identical. At task level the scoring in training does not change the result, because the doctor takes every high-risk decision under either scoring.
+- STATE OF THE SLIDES AFTER THE TWO RUNS: ablation 2 (slide 5) and the task-level column (slide 6) are on the exact-match standard with unchanged numbers; the only lenient-trained numbers left beside exact-match results are the with-the-doctor cells of ablation 1 (task restart, 9–11 Dec), marked "lenient match" — undecided.
