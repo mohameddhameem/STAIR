@@ -42,3 +42,33 @@ FrugalGPT: API price, input and output priced separately, plus fixed fee. Router
 - Deck slide 1 still says "To decide: report with the new cost and state this, or retrain" — to change to the retraining plan.
 - Archived copy of Together AI's 2025 pricing page; venues of the arXiv-cited papers; 2Wiki model roles.
 - Meetings proposed in the email (not confirmed): Prof. Pan, 12 noon, Wed 23 Dec; both supervisors on Wed 6 Jan in place of 30 Dec.
+
+## Addendum 16 Dec 2026, 23:15 SGT — price source: several providers in place of the single Together AI table
+Decided by Jonathan (23:05–23:15): "this looks good. I agree" (range across providers and break-even ratio); "we can't get price from Together AI. So, it shouldn't be the primary table"; "we have to use both price and FLOP for HotpotQA"; "yes, please" (register the multi-provider rule). The single Together AI table is no longer the primary price table. NOT yet told to the supervisors, who received the Together AI table by email at about 22:43.
+
+### Why
+- Measured on MedAgentBench (re-costing run, 23:00): by price at Together AI's ratio of 4.0 the option A runs cost 64.9 to 74.4 % of always strong alone without the router (68.1 to 79.6 % with the router at every stage), against 40.2 to 46.0 % by model size.
+- Together AI's prices are the last prices of retired models; its ratio for the Qwen pair (4.0) is the smallest among providers listing both models, because its 7B price (0.30) is high for the model's size (0.043 per billion parameters against 0.020 for Llama-3.2-3B at the same provider; Llama-3.1-8B is 0.18 in AgentTTS Table 10; other providers list the 7B at 0.04 to 0.20).
+- Both datasets depend on the Qwen pair where the cost is (all of MedAgentBench; retrieval, about 97 % of the cost, on HotpotQA).
+
+### Rule (proposed by Claude 23:15; details to be confirmed by Jonathan before any cost is computed with it)
+1. Providers: every provider that lists both models of a pair on the listing sites as of 16 Dec 2026; resellers that only pass on other providers' prices (OpenRouter) are left out.
+2. The cost of each policy is computed at each provider's own input and output prices, so every figure uses a ratio that a provider really charges. No median of prices per model (it mixes providers: with the prices found it gives a Qwen ratio of about 2.8, or 4.7 without OpenRouter).
+3. Reported: the median over providers as the central figure, always with the lowest and highest; the cost by FLOPs (model size x measured tokens) beside it; the break-even price ratio. Without and with the router.
+4. Router (Qwen2.5-1.5B): 0.10 per million tokens at every provider (the one consistent figure found; Fireworks lists 0.20), stated as an assumption.
+5. HotpotQA and 2Wiki need all four models at one provider; MedAgentBench and GPAgentBench need the Qwen pair only.
+
+### Prices found on 16 Dec 2026 (USD per million tokens, input / output; third-party listing sites; to be verified on two sites before use)
+| Provider | Qwen2.5-7B | Qwen2.5-72B | Ratio | Llama-3.2-3B | Llama-3.1-70B | Ratio (input) |
+|---|---|---|---|---|---|---|
+| Together AI | 0.30 / 0.30 | 1.20 / 1.20 | 4.0 | 0.06 / 0.06 | 0.88 / 0.88 | 14.7 |
+| Fireworks | 0.20 / 0.20 | 0.90 / 0.90 | 4.5 | 0.10 / 0.10 | 0.90 / 0.90 | 9 |
+| Novita | 0.07 / 0.07 | 0.38 / 0.40 | about 5.4 | 0.03 / 0.05 | not found | — |
+| DeepInfra | 0.04 / 0.10 | 0.288 / 0.32 | 7.2 input, 3.2 output | 0.02 / 0.02 | 0.40 / 0.40 | 20 |
+Others for the Llama pair only: Amazon Bedrock 0.15 / 0.72 (4.8); Hyperbolic 0.12 in, 0.30 out for both models (1.0). By model size: Qwen 10.3, Llama 23.3.
+Conflicts between sites, unresolved: Together AI Qwen2.5-7B 0.30 (cloudprice.net, pricepertoken.com) against 0.15 (llmreference.com, refreshed 7 Oct 2026); DeepInfra Qwen2.5-72B 0.288 / 0.32 against 0.36 / 0.40; DeepInfra Qwen2.5-7B shown as active on one site and retired November 2025 on another. Most of these models are marked deprecated.
+
+### Other points recorded
+- AgentTTS is arXiv 2508.00890 (August 2025 by its number, not verified on the paper); its Table 10 prices equal the Together AI listings of 15–16 Dec 2026.
+- HotpotQA under price (estimate, not measured): about 90 % of always strong for SFT (label) + Reward and about 100 % for GRPO (Reward) at a ratio of 4.0, from an inferred retrieval-escalation share of 65 to 75 %. A read-only re-costing script for HotpotQA is the next step; open choice for its FLOP column: measured tokens (recommended) or AgentTTS's fixed cost per call.
+- Interpolated, not measured: option A, AI -> Human -> AI, seed 17 at about 68 % (ratio 4.5), 62 % (5.4), 53 % (7.2) of always strong alone.
