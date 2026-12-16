@@ -1,0 +1,44 @@
+# Cost calculation — decision record (16 Dec 2026)
+
+Status: decided by Jonathan on 16 Dec 2026 (16:01–22:19 SGT), as follow-up 3 of the supervisor meeting of 16 Dec ("token cost vs flop"). Supervisors' confirmation is requested by email (drafted 22:07; not yet confirmed). Slides: `RightRoute_Cost_Calculation_16Dec2026_11.pptx` (four slides: proposed model, prices, what routing papers use, cost per dataset).
+
+## Decisions (Jonathan's words where quoted)
+1. **Cost model** (16:12, "Below looks good"): cost of one instance = sum over all model calls of (input tokens × input price + output tokens × output price). A model call is one run of a model: a weak attempt, an escalated execution or a router decision. Symbols: Σ_k [ p_in(m_k) × n_k^in + p_out(m_k) × n_k^out ]; for our five models p_in = p_out = p(m), so the cost is Σ_k p(m_k) × n_k. p(m) is the "alpha" of the meeting.
+2. **Two scenarios** (16:12): price per token of each model (primary, "used first") and model size in parameters (normalized FLOPs, the AgentTTS measure; "if needed, we can add secondary").
+3. **Router cost** (21:13): "I agree that we need to add the router cost per instance and compare with always strong cost. Can we have two costs- without router and with router separately?" → report both.
+4. **Reporting** (21:43): "% of always strong" is how results are shown after the experiment; it is not part of the cost model.
+5. **Retrain** (22:02): "I think we should retrain and compare real price with normalized FLOP." Routers are to be retrained with the price per token in the reward and compared with the current routers (trained with normalized FLOPs). Not to be put to the supervisors as a question.
+6. **Why price although the models run on lab and school GPUs** (22:18): "I am using lab and school GPU. so, I am not paying. But, I agree that we need to use cost because my research is applied AI." Paper wording proposed: all models were run on local GPUs; cost is computed from measured tokens priced at public per-token rates; normalized FLOPs are also reported for deployments on owned hardware.
+7. **Sources** (21:48–22:12): cite the real sources of each price; Together AI's own site is not cited as a source because its pricing page no longer shows these models. In the email the sentence naming Together AI was removed at Jonathan's request; the slides keep the provider's name in the subtitle and footer of the price slide.
+
+## Prices (USD per million tokens; input = output)
+| Model | Role | Source 1: AgentTTS, Appendix A.3, Table 10 | Source 2: price listing |
+|---|---|---|---|
+| Qwen2.5-1.5B | Router (HotpotQA, 2Wiki, MedAgentBench, GPAgentBench) | not in the paper | 0.10 (pricepertoken.com, Together AI row, updated 15 Dec 2026) |
+| Qwen2.5-7B | Weak: retrieval (HotpotQA, 2Wiki); all stages (MedAgentBench, GPAgentBench) | 0.30 | 0.30 (cloudprice.net, Together AI row, data of 15 Dec 2026) |
+| Qwen2.5-72B | Strong: same stages | 1.20 | 1.20 (cloudprice.net) |
+| Llama-3.2-3B | Weak: answering (HotpotQA, 2Wiki) | 0.06 | 0.06 (cloudprice.net) |
+| Llama-3.1-70B | Strong: answering (HotpotQA, 2Wiki) | 0.88 | 0.88 (cloudprice.net) |
+
+Ratios: Qwen 72B / 7B = 4.0 by price (10.3 by model size); Llama 70B / 3B = 14.7 (23.3); router / Qwen 7B = 0.33 (0.21). The four larger models are marked deprecated on cloudprice.net. AgentTTS Sec. 4.1: consumers care about price per million tokens, researchers about FLOPs; "we adopt inference FLOPs as the primary cost metric"; Table 10 is its price alternative. 2Wiki roles are assumed equal to HotpotQA (not confirmed); GPAgentBench roles from the design note of 25 Nov.
+
+## What routing papers use (checked 16 Dec against the paper text)
+FrugalGPT: API price, input and output priced separately, plus fixed fee. RouterBench: dollar cost per token. R2-Reasoner: API cost in US cents, local models free. AutoMix: units from the price ratio (1 vs 60/100/200), verification charged, router "negligible". RouteLLM (ICLR 2025): share of calls to the strong model; router overhead reported separately (at most 0.4 % of GPT-4 cost). Hybrid LLM (ICLR 2024): share of queries to the small model; router latency separate. TRIM: strong-model generated tokens. AgentTTS: normalized FLOPs. No paper puts the router's cost in its headline figure. Venues confirmed only for RouteLLM and Hybrid LLM.
+
+## Figures so far — estimates, not results
+- HotpotQA worked example, one average question (retrieval 11,520 input measured + 128 output; answering 850 / 330 input + 64 output), price per token, % of always strong: always weak 24.8; weak retrieval + strong answering 30.0; strong retrieval + weak answering 97.7; weak first, escalate answering only 30.4; escalate retrieval only 122.1; escalate both 124.6. Weak first saves cost only while retrieval is escalated on fewer than about 77 % of questions.
+- MedAgentBench: always weak 18.7 % → 48.1 % of always strong (exact conversion, factor 2.57); RightRoute about 37 % → about 65 % (estimate; needs the weak/strong token split per run).
+- Router cost, estimated from the router prompts and stored counts, not measured: HotpotQA about 1.4 % of always strong (about 2,000 tokens per question); MedAgentBench about 1 to 2 % (upper bound about 6 %).
+
+## Corrections recorded
+- HotpotQA cost in existing results uses AgentTTS's fixed cost per call (Table 5; 2,048 retrieval tokens stated, 11,520 measured), not measured tokens.
+- The HotpotQA router charge of 3.5–3.6 points on earlier slides (70.8 % → 74.3 %) was an assumed, deliberately high figure (33 units), not a measurement.
+- MedAgentBench AI cost today excludes the router's calls (verified in code).
+
+## Open
+- Supervisors' confirmation that price per token is the primary measure, with normalized FLOPs as the comparison.
+- Retraining: per-instance cost tables under price from stored tokens (read-only script); one trainer change (cost term reads the new table) for Jonathan's line-by-line validation; registration with predictions; three checks; MedAgentBench first (GRPO, two routers, seeds 17, 18, 19). HotpotQA needs measured tokens for both scenarios.
+- Measure router tokens on the lab (read-only) to replace the estimates.
+- Deck slide 1 still says "To decide: report with the new cost and state this, or retrain" — to change to the retraining plan.
+- Archived copy of Together AI's 2025 pricing page; venues of the arXiv-cited papers; 2Wiki model roles.
+- Meetings proposed in the email (not confirmed): Prof. Pan, 12 noon, Wed 23 Dec; both supervisors on Wed 6 Jan in place of 30 Dec.
