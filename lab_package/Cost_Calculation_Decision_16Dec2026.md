@@ -72,3 +72,12 @@ Conflicts between sites, unresolved: Together AI Qwen2.5-7B 0.30 (cloudprice.net
 - AgentTTS is arXiv 2508.00890 (August 2025 by its number, not verified on the paper); its Table 10 prices equal the Together AI listings of 15–16 Dec 2026.
 - HotpotQA under price (estimate, not measured): about 90 % of always strong for SFT (label) + Reward and about 100 % for GRPO (Reward) at a ratio of 4.0, from an inferred retrieval-escalation share of 65 to 75 %. A read-only re-costing script for HotpotQA is the next step; open choice for its FLOP column: measured tokens (recommended) or AgentTTS's fixed cost per call.
 - Interpolated, not measured: option A, AI -> Human -> AI, seed 17 at about 68 % (ratio 4.5), 62 % (5.4), 53 % (7.2) of always strong alone.
+
+## Addendum 17 Dec 2026, 10:17 SGT — recent prices are primary; AgentTTS Table 10 is a reference only
+Decided by Jonathan (10:16–10:17): "If we want to use price, let's use recent prices"; "AgentTTS price should be just reference. Let's use recent prices as primary".
+- Primary source: prices on the price listing sites, as of a stated date (first pass: 15–17 Dec 2026). AgentTTS Appendix A.3, Table 10 is kept as a cross-check in a footnote, not as the basis.
+- No price was read on Together AI's own site (it no longer lists these models); "Together AI" in earlier notes names the provider whose price a listing reports.
+- Not accepted on the evidence so far: 0.15 for Together AI's Qwen2.5-7B (one site, no model identifier, against 0.30 on two sites and in AgentTTS Table 10); recorded as an unresolved conflict.
+- Proposed scenarios (Claude, 16 Dec 23:25; not yet confirmed): reference price and lowest listed price per model, the median over providers, FLOPs beside them, and the break-even ratio.
+- Next step: a verification pass, delivered as an Excel file for Jonathan's checking: one row per model and provider with input and output price, two sites and their dates, whether they agree, and whether the model is still offered. No cost is computed from these prices before he has chosen the providers.
+- Correction of fact recorded: AgentTTS is arXiv 2508.00890 (August 2025 by its number), about 16 months old, not more than two years.
