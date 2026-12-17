@@ -183,3 +183,9 @@ compared run's.
 **17 Dec 2026 13:39–13:40 — CHECK (lab, no GPU), clean.** Trainer sha d048e94661d8 as registered; compiles; helper directory
 `/mnt/hdd/jonathan/slr/stage-level-routing/lab_package` with all six helper modules; stored stage costs 77 / 814 / 3 / 115 / 3 / 115
 as registered; MedAgentBench price runs still running (this run will wait); GPU 33.3 GB used / 12.1 GB free. Not launched.
+
+**17 Dec 2026 13:40:54 — QUEUED (lab, tmux `hotpotprice`, lock /tmp/jonathan_hotpotprice_17Dec.lock, log
+/mnt/hdd/jonathan/runs/config_b/hotpotprice_17Dec_run.log).** Launched by Jonathan; waiting for tmux session `price` (MedAgentBench
+price runs) to end. The launch is recorded as his go and as confirmation of the four configuration points (fixed stored token
+counts with Fireworks prices; fresh adapter, 6 epochs, reward router prompt, G 8, λ 0.10; seed 17; validation only, no bar).
+He did not state that he had read the trainer changes and the queue script line by line.
