@@ -1642,3 +1642,7 @@ Two routers, GRPO (Reward), exact match in training, with costs, failure price l
 - Bars (best fixed policy on validation, reward with the cost by price): all AI +0.3183; AI -> Human -> AI +0.2771; AI -> Human -> Human +0.2798 (by model size the two rows with the doctor had +0.3594 and +0.3607).
 - Read dry runs: 470 / 590 / 530 paths over the 150 held-out instances; no error. The four "Error in sending the GET request" lines in the paste are text of a router prompt printed by the dry run (a weak-model lookup that the record system rejected), matched by the grep; not an error of the programs.
 - Jonathan pasted the check without stating that he had validated the three diffs line by line.
+
+## Launch 17 Dec 2026, 13:13:04 (lab clock) — price retraining, nine runs
+- On Jonathan's go, before the supervisors' confirmation of the price measure (results provisional). tmux session `price`, lock /tmp/jonathan_price_17Dec.lock, log /mnt/hdd/jonathan/runs/mab/price_17Dec_run.log. Header at 13:13: trainer 596076c9c22c, read 4cf24ae9c524, --price-weak 0.20 --price-strong 0.90, beta 0.1. GPU at 13:14: 23,500 MiB used, 21,947 MiB free (about 19.5 GB was in use by another job before the launch).
+- R1 second half HIT: routes table, task type 1, "lookup: weak > decision: weak" mean AI cost 203 (89 by model size x 2.2857 = 203). Other task-1 routes under price: strong lookup and strong decision 1,049; strong lookup then weak decision 609; weak lookup then strong decision 643; exact 1, 1, 1 and 14 of 15.
