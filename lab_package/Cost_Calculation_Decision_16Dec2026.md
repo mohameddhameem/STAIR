@@ -81,3 +81,29 @@ Decided by Jonathan (10:16–10:17): "If we want to use price, let's use recent 
 - Proposed scenarios (Claude, 16 Dec 23:25; not yet confirmed): reference price and lowest listed price per model, the median over providers, FLOPs beside them, and the break-even ratio.
 - Next step: a verification pass, delivered as an Excel file for Jonathan's checking: one row per model and provider with input and output price, two sites and their dates, whether they agree, and whether the model is still offered. No cost is computed from these prices before he has chosen the providers.
 - Correction of fact recorded: AgentTTS is arXiv 2508.00890 (August 2025 by its number), about 16 months old, not more than two years.
+
+## Addendum 17 Dec 2026, 10:35 SGT — price table: Fireworks' size-based serverless rates; Together AI not used
+Decided by Jonathan (10:20–10:35): "I think we should select either Fireworks or Together AI. if both are reliable, I lean toward to cheaper option"; "If Together AI doesn't provide five models, it shouldn't be our choice." Recorded as: the cost by price uses Fireworks' published serverless rates by model size. This supersedes the multi-provider median rule proposed on 16 Dec (23:15), which was never confirmed.
+
+### Prices in use (USD per million tokens, input = output)
+| Model | Size class | Price |
+|---|---|---|
+| Qwen2.5-1.5B (router) | less than 4B | 0.10 |
+| Qwen2.5-7B (weak) | 4B to 16B | 0.20 |
+| Qwen2.5-72B (strong) | more than 16B | 0.90 |
+| Llama-3.2-3B (weak) | less than 4B | 0.10 |
+| Llama-3.1-70B (strong) | more than 16B | 0.90 |
+Ratios: Qwen 72B / 7B = 4.5 (model size 10.3); Llama 70B / 3B = 9 (23.3); router / Qwen 7B = 0.5 (0.21).
+
+### Evidence (checked 17 Dec 2026, through stored copies of the pages, the latest dated 16 Dec 2026)
+- Fireworks, docs.fireworks.ai/serverless/pricing: "For any text or vision model not listed individually, pricing is set by parameter count and architecture"; less than 4B 0.10, 4B to 16B 0.20, more than 16B 0.90; "These size-based prices apply uniformly to input and output". The listing sites show the same figures for these models (one site shows 0.20 for the router, which the size rule contradicts).
+- Fireworks' model pages for Qwen2.5-1.5B, -7B, -72B and Llama-3.2-3B: state "Ready", "Serverless: Not Supported" (dedicated GPUs only); the Llama-3.1-70B page says "Not Supported" and, in its FAQ, "Serverless is available at $0.90 per million tokens". So Fireworks does not sell these five models per token today; the rates are those for models of the same size.
+- Together AI: none of the five models is in its serverless model list; its pricing documentation lists none of them and has no size rule. Its last prices (0.30, 1.20, 0.06, 0.88; router 0.10 on one site) exist only on third-party sites and in AgentTTS Table 10.
+- Verification workbook: RightRoute_Price_Verification_17Dec2026.xlsx (45 model-and-provider rows, four listing sites).
+- Wording proposed for the paper: "Each model is priced at the provider's published serverless rate for its size class (Fireworks, December 2026): USD 0.10 per million tokens under 4B parameters, 0.20 from 4B to 16B, and 0.90 above 16B. These models are no longer offered per token by the provider; the rates are those that apply to models of the same size."
+- Withdrawn: the DeepInfra ratio of 7.2 given on 16 Dec (its prices conflict; the ratio could be 2.4 to 9); Claude's statement of 17 Dec 10:26 that Fireworks' pricing page "settles the reliability question".
+
+### Open
+- The measured MedAgentBench costs of 16 Dec use the earlier prices (ratio 4.0); the re-costing script needs the new price table (a small change, for validation) and a rerun.
+- The supervisors received the Together AI prices on 16 Dec; they have not been told of the change, nor of the two corrections (48.1 % -> 59.2 %; router about 1 to 5 %).
+- Jonathan to open the Fireworks pricing page and one model page himself before the wording goes into the paper.
