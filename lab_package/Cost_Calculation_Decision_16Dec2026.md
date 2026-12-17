@@ -107,3 +107,6 @@ Ratios: Qwen 72B / 7B = 4.5 (model size 10.3); Llama 70B / 3B = 9 (23.3); router
 - The measured MedAgentBench costs of 16 Dec use the earlier prices (ratio 4.0); the re-costing script needs the new price table (a small change, for validation) and a rerun.
 - The supervisors received the Together AI prices on 16 Dec; they have not been told of the change, nor of the two corrections (48.1 % -> 59.2 %; router about 1 to 5 %).
 - Jonathan to open the Fireworks pricing page and one model page himself before the wording goes into the paper.
+
+## Addendum 17 Dec 2026, 10:39 SGT — AgentTTS prices are not shown or used
+Jonathan (10:37–10:39): "We can refer to AgentTTS paper, but we shouldn't use price from AgentTTS paper"; "please don't include price in the AgentTTS paper". The deck (RightRoute_Cost_Calculation_V6.pptx) shows no price from AgentTTS Table 10 and no Together AI row; the paper is cited only for the cost measure it uses (normalized FLOPs) and for its remark that consumers care about the price per token. Summary agreed: of the providers checked, only Fireworks has a published per-token rate covering all five models (by size class); Together AI's own site has no price for any of them.
