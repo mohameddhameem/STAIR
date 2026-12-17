@@ -1646,3 +1646,13 @@ Two routers, GRPO (Reward), exact match in training, with costs, failure price l
 ## Launch 17 Dec 2026, 13:13:04 (lab clock) — price retraining, nine runs
 - On Jonathan's go, before the supervisors' confirmation of the price measure (results provisional). tmux session `price`, lock /tmp/jonathan_price_17Dec.lock, log /mnt/hdd/jonathan/runs/mab/price_17Dec_run.log. Header at 13:13: trainer 596076c9c22c, read 4cf24ae9c524, --price-weak 0.20 --price-strong 0.90, beta 0.1. GPU at 13:14: 23,500 MiB used, 21,947 MiB free (about 19.5 GB was in use by another job before the launch).
 - R1 second half HIT: routes table, task type 1, "lookup: weak > decision: weak" mean AI cost 203 (89 by model size x 2.2857 = 203). Other task-1 routes under price: strong lookup and strong decision 1,049; strong lookup then weak decision 609; weak lookup then strong decision 643; exact 1, 1, 1 and 14 of 15.
+
+## Registration 17 Dec 2026 (13:35 SGT) — ablation rows retrained with the reward of the method (NOT yet run)
+- Why: the experiment summary's ablation cells with costs (one router; All-Paths (Reward)) were trained with the previous reward; the method's reward is the expected-failure reward (option A, adopted 16 Dec). Proposed by Claude as the job to follow the nine price runs, because HotpotQA with the price cannot be prepared and validated before Jonathan leaves at 14:00. Launch only on his go.
+- Script: `tworouter_method_ablations_17Dec.sh` = the price script with other job lines, no price option, and a wait for the tmux session "price" to end. Trainer v2.5 (596076c9c22c) and read v2.4 (4cf24ae9c524), which without the price options behave as v2.4 / v2.3.
+- Routing level: stage-level.
+- Scoring in training: exact match (--ruler em).
+- Scoring reported: exact match.
+- Reward: expected-failure reward (option A); cost by model size; failure cost SGD 657 / 661, doctor SGD 4.67 / 7.58, failure price limited to 15 in training only.
+- Runs: twelve, seeds 17, 18, 19; rows AI -> Human -> AI and AI -> Human -> Human. (a) Number of routers: one router, GRPO (Reward). (b) Training recipe: two routers, All-Paths (Reward). Both compared with two routers, GRPO (Reward), option A runs of 16 Dec.
+- Predictions: A1: one router within 2 points of two routers in exact-match accuracy on the mean over seeds, in both rows (earlier finding: no real improvement from two routers on MedAgentBench). A2: All-Paths (Reward) within 2 points of GRPO (Reward) on the mean over seeds, in both rows. A3: the doctor takes all 30 high-risk decisions with 0 failed AI decisions in at least 10 of the 12 runs.
