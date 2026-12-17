@@ -145,3 +145,37 @@ STORE → SWEEP → LOCK on validation, no sampling from STORE onward.
 - **11 Nov 2026 15:35 — F6g (THREE-INSIGHTS ROUTER) HELD-OUT READ: DECLARED (reverses the 25 Oct "held"; Jonathan, 15:25: "let's run experiments for empty cells").** Purpose: complete the HotpotQA ladder table (deck slide 128, insights column, rows 2–3) with test numbers instead of validation ones; the 25 Oct finding (guidance did not improve the label-free router) is not in question. Three scripts, DRAFT for Jonathan's line-by-line read: (1) `grpo_guided_sweep_freeze.py` (sha e8748afd…) = the certified `grpo_pair_sweep.py` with PAIRS → F6g's val scores + the ≤70 %-cap point (best val accuracy at cost ≤ 70 %, ties cheapest) FROZEN to `grpo_ret_qa_a1_fresh_ep6_guided/FROZEN_cap70.json` before any test read; consistency: must reproduce 25 Oct's 75.77 @ 67.6 % and 76.76 @ 99.1 %. (2) `grpo_guided_test_store.py` (sha 2fd00ef6…) = the reviewed 28 Oct fresh store with `router_prompts_guided.activate()` in place of the objective prompt, F6g's best adapters, gate against F6g's own `ret_val_scores.jsonl` (0 flips at 0.50/0.80, mean|d| < 0.01, max|d| < 0.05), outputs `test_scores/{ret,qa}_grpo_fresh_guided.jsonl`, one-run guard. (3) `grpo_guided_test_readout.py` (sha c2e7355a…) = `grpo_fresh_random500_view.py` reading the guided stores at two points fixed before the read — greedy and the frozen cap point — on the full 1,481 and the registered random 500, with the paired difference vs always-SS (SE); writes `readout_guided.json`, refuses a second read. Expectation (validation → test, from the champion's own −0.4 pt drift): cap point ≈ 75.3–75.8 at ≈ 68 %; greedy ≈ 74.8–75.2 at ≈ 57 %; below the reward-only champion at every point. Also queued today: Config A GRPO (Reward) fresh run (separate entry), 2Wiki SFT (label) + Reward.
 - **11 Nov 2026 15:30 — F6g HELD-OUT READ (ONE DECLARED READ; complete).** Sweep/freeze reproduced 25 Oct exactly (cap ≤ 70 % 75.77 @ 67.6 %, cheapest ≥ SS 76.76 @ 99.1 %); frozen point **t = 0.65/0.05/0.05** (`FROZEN_cap70.json`, written before the store). Store gate: 25 rows, mean|d| 0.0064, max|d| 0.0232, 0 flips → passed. Readout (`readout_guided.json`): **full 1,481 — cap point 75.15 @ 68.3 % (vs SS 76.77: −1.62, SE 0.41); greedy 74.48 @ 61.7 % (−2.30, SE 0.47). Random 500 (seed 20261015; idx file MATCH) — cap point 74.60 @ 71.3 % (vs SS 76.20: −1.60, SE 0.69); greedy 74.20 @ 65.0 % (−2.00, SE 0.74).** Against the reward-only champion on the same 1,481 (75.89 @ 69.7 % cap; 74.21 @ 54.2 % greedy): the three-insights router is 0.74 pt lower at the same cost at the cap point and costs 7.5 pts more of budget at greedy for +0.27 — the 25 Oct validation ordering holds on test. Within the stated expectation (cap 75.3–75.8 predicted; 75.15 observed, slightly below). Deck slide 128: insights column now test numbers (rows 2–3), asterisk removed; validation figures retained in the footnote.
 - **13 Nov 2026 14:55 — NOTE INHERITED FROM 2WIKI: GRPO v1.5 TRAINERS WROTE VAL DUMPS IN TRAIN MODE (LoRA dropout 0.05 active).** Found 12 Nov on 2Wiki (`grpo_trainer_v15_2w.py` / `_warm.py`, same `evaluate()` lineage as the HotpotQA trainer): `evaluate()` left the models in train mode, so `*_val_scores.jsonl` used for the Rule B sweep/lock are stochastic (2Wiki warm-SFT: mean|d| 0.012–0.014 vs an eval-mode re-dump, 12 flips of 400 at the lock thresholds; the fresh pair's best adapter 0.012 / 12 flips). The HotpotQA champion lock inherits this: its thresholds were swept on a train-mode dump. **No HotpotQA number changes** — every test read's store gate was computed in eval mode and passed (0 flips, mean|d| ≤ 0.002), and the locked thresholds were applied as locked. Consequence: the lock could be marginally suboptimal, never invalid. Both 2Wiki trainers are patched (`ret_model.eval(); qa_model.eval()` before the dump); the HotpotQA trainer is NOT patched retroactively (its runs are complete). Optional, not scheduled: eval-mode re-dump of the champion val scores + re-sweep as a sensitivity check (needs a HotpotQA copy of `twowiki_grpo_val_redump.py`); if the re-swept lock differs, report both, keep the registered one.
+
+---
+
+## 17 Dec 2026 — REGISTRATION (before launch): HotpotQA GRPO (Reward) retrained with cost by PRICE — one preliminary run
+
+Decision (Jonathan, 17 Dec 13:25): "we don't need to run all seeds because we are doing premilinary until I get confirmation from
+Professor Pan. But, we should run all below. 1. MedAgentBench 2. HotpotQA"; 13:28: "We should put HotpotQA into the lab waiting list".
+Provisional until Prof. Pan confirms price per token as the cost measure.
+
+- Routing level: stage-level (retrieval, answering; weak first; at most two executions per stage).
+- Scoring in training: token F1 − max(0, route cost / always-strong cost − 1) − 0.10 × route cost / always-strong cost, cost by price.
+- Scoring reported: validation only (1,110 questions): lenient accuracy and mean route cost. No held-out read in this run.
+
+Files: trainer `trainers/grpo_trainer_v18_price.py` (sha d048e94661d8) = v1.7 (sha 0f45a36a740a) + four options `--price-ret-weak`,
+`--price-ret-strong`, `--price-qa-weak`, `--price-qa-strong` (all four or none; none = v1.7; `--baseline` refused with price because
+the 0.6892 bar is a reward with cost by model size). Queue script `grpo_price_queue_17Dec.sh` (sha 51b4f53f2b9a): waits for tmux
+session `price` (MedAgentBench) to end and for 16 GB free GPU memory, smoke, checks the printed route costs, then the run.
+
+Configuration (the only difference from the compared run — fresh adapter, 6 epochs, reward router prompt, seed 17, G 8, λ 0.10,
+cost by model size — is the price): `--from-scratch --epochs 6 --prompts objective --lam 0.10 --G 8 --seed 17`, prices Fireworks'
+size-based serverless rates: retrieval Qwen2.5-7B 0.20 / Qwen2.5-72B 0.90, answering Llama-3.2-3B 0.10 / Llama-3.1-70B 0.90 USD per
+million tokens. Token counts per call are the stored fixed ones (77 / 814 retrieval, 3 / 115 answering, model-size units); each is
+multiplied by (price / parameters) relative to the strong retrieval model: × 2.2857, × 1, × 2.6667, × 1.0286.
+
+Route cost, % of always strong (computed 17 Dec from the stored constants): weak→weak 8.61 by size → 19.74 by price;
+weak→strong answer 20.99 → 32.42; strong retrieval→weak answer 96.23 → 107.05; strong→strong 100.
+
+Not confirmed by Jonathan at registration (asked 13:28, no explicit answer): (1) fixed stored token counts rather than measured
+ones; (2) this configuration as the one to repeat; (3) seed 17; (4) validation only. Code not yet validated line by line by him.
+
+Predictions: Q1 the smoke prints route costs 19.74 / 32.42 / 107.05 / 100 (the script stops otherwise). Q2 mean route cost by
+price on validation is at most 100 % of always strong. Q3 the share of questions with retrieval escalated is lower than in the
+compared run (escalated retrieval now costs more than always strong). Q4 lenient accuracy on validation is within 2 points of the
+compared run's.
