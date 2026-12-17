@@ -1634,3 +1634,11 @@ Two routers, GRPO (Reward), exact match in training, with costs, failure price l
   - R2: exact-match accuracy on the held-out test is within 2 points of the compared run in at least 6 of the 9 runs (the known seed effect allows misses).
   - R3: in both rows with the doctor, the mean over seeds of the AI cost by price (% of always strong alone) is lower for the retrained routers than for the re-costed routers of 16 Dec, by 0 to 8 points.
   - R4: the doctor still takes all 30 high-risk decisions with 0 failed AI decisions in at least 5 of the 6 runs with the doctor.
+
+## Check 17 Dec 2026, 12:55–12:59 (lab clock) — price retraining: clean
+- Hashes as registered (trainer 596076c9c22c, read 4cf24ae9c524, script fef91b284220). No GPU job of ours running (tmux: only the old sessions seeds, sweep); GPU 19,495 MiB used, 25,953 MiB free at the check.
+- "cost by PRICE per token: weak 0.2 and strong 0.9 ... every cost of the weak model x 2.2857 (strong / weak price ratio 4.50; by model size 10.29) on 150 instances" (train 90 + validation 60). R1 first half HIT; the routes table was not in the pasted lines (it is in price_17Dec_check.log), so R1's second half is not yet read.
+- Expected-failure counts unchanged from the option A check: magnesium S|S 1 of 9, S|W 4 of 9, W|W 9 of 9; potassium 9 of 9 in both kinds.
+- Bars (best fixed policy on validation, reward with the cost by price): all AI +0.3183; AI -> Human -> AI +0.2771; AI -> Human -> Human +0.2798 (by model size the two rows with the doctor had +0.3594 and +0.3607).
+- Read dry runs: 470 / 590 / 530 paths over the 150 held-out instances; no error. The four "Error in sending the GET request" lines in the paste are text of a router prompt printed by the dry run (a weak-model lookup that the record system rejected), matched by the grep; not an error of the programs.
+- Jonathan pasted the check without stating that he had validated the three diffs line by line.
