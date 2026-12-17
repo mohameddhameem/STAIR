@@ -179,3 +179,7 @@ Predictions: Q1 the smoke prints route costs 19.74 / 32.42 / 107.05 / 100 (the s
 price on validation is at most 100 % of always strong. Q3 the share of questions with retrieval escalated is lower than in the
 compared run (escalated retrieval now costs more than always strong). Q4 lenient accuracy on validation is within 2 points of the
 compared run's.
+
+**17 Dec 2026 13:39–13:40 — CHECK (lab, no GPU), clean.** Trainer sha d048e94661d8 as registered; compiles; helper directory
+`/mnt/hdd/jonathan/slr/stage-level-routing/lab_package` with all six helper modules; stored stage costs 77 / 814 / 3 / 115 / 3 / 115
+as registered; MedAgentBench price runs still running (this run will wait); GPU 33.3 GB used / 12.1 GB free. Not launched.
