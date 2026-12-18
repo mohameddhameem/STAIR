@@ -1706,3 +1706,19 @@ First finished: ONE router, GRPO (Reward), AI → Human → AI, seed 17: trainin
 (bar 0.3594, met), exact 78.33; HELD-OUT (one read): exact 74.00 %, lenient 74.00 %, AI cost 36.5 % of always escalate (by FLOP,
 without router), doctor 30 of 30, failed AI decisions 0, doctor SGD 183.75. Compared run (two routers, seed 17): 73.33 %.
 At 18:03: eleven runs still to finish; GPU 37.5 GB used / 8.0 GB free.
+
+**18 Dec 2026 23:19 — ABLATION RUNS OUTCOME (twelve runs, 16:45–22:01, all training exits 0; log pasted by Jonathan).**
+Held-out test (150), exact match @ AI cost as printed (% of always escalate, by FLOP, without router), seeds 17 / 18 / 19; every
+run: doctor on 30 of 30 high-risk decisions, 0 failed AI decisions.
+- ONE router, GRPO (Reward), AI → Human → AI: 74.00 @ 36.5; 74.67 @ 38.5; 74.00 @ 37.5 — mean 74.22 (two routers: 70.00).
+- ONE router, GRPO (Reward), AI → Human → Human: 74.00 @ 35.5; 74.00 @ 35.3; 74.67 @ 33.8 — mean 74.22 (two routers: 74.45).
+- Two routers, All-Paths (Reward), AI → Human → AI: 59.33 @ 28.8 (validation below its bar, read once and marked; first lookup
+  weak 120, strong 0); 74.00 @ 36.4; 64.00 @ 39.9 — mean 65.78 (GRPO (Reward): 70.00).
+- Two routers, All-Paths (Reward), AI → Human → Human: 73.33 @ 31.7; 74.00 @ 32.7; 74.67 @ 37.5 — mean 74.00 (GRPO: 74.45).
+A1 (one router within 2 points of two routers on the mean, both rows): MISSED in AI → Human → AI (+4.22 for ONE router: 74.22
+against 70.00), held in AI → Human → Human (−0.23). A2 (All-Paths within 2 points of GRPO, both rows): MISSED in AI → Human → AI
+(−4.22), held in AI → Human → Human (−0.45). A3 (doctor 30 of 30 with 0 failed in at least 10 of 12): HIT, 12 of 12.
+Reading: in AI → Human → AI the one-router runs are stable across seeds (74.00–74.67) where the two-router runs are not
+(GRPO 62.67–74.00; All-Paths 59.33–74.00). Costs in the reporting format (FLOP and price, with router) not yet computed.
+The ablation check log (ablations_17Dec_check.log) has still not been read line by line.
+HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18 smoke OK 22:07, training since.
