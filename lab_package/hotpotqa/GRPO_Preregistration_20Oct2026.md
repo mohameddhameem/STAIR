@@ -388,3 +388,21 @@ log /mnt/hdd/jonathan/runs/config_b/afterprice_18Dec_run.log).** Launched by Jon
 reads and the ablation check judged by the queue); hashes accepted; 13:42 waiting for `recipesprice`. Status of the trainings at
 13:40: SFT (label) + Reward retrieval router finished 13:12 (43 min; validation expected reward 0.7216, AUC against labels 0.867);
 answering router running since 13:12.
+
+**18 Dec 2026 18:03 — OUTCOMES (log pasted by Jonathan): the three price trainings and their held-out reads.**
+Trainings (tmux `recipesprice`, 12:29–16:28, all exit 0, route costs as registered): SFT (label) + Reward retrieval router
+12:29–13:12 (validation expected reward 0.7216, AUC 0.867); answering router 13:12–14:39 (0.6268, AUC 0.7862);
+SFT(Label) + GRPO(Reward) smoke 14:39–14:41, training 14:41–16:28 (validation: reward 0.6805, lenient 74.59 %, mean route cost
+509.0, mean probability of weak retrieval 0.6329).
+Held-out stores (queue `afterprice`, 16:30–16:40): reward — both gates exact (1,110 and 2,220 saved rows, mean|d| 0.00000,
+0 decisions differing); grpo_warm — gate v2 passed (0.6329 = manifest; 509.1 against 509.0). Probabilities only.
+Readout v1.1 (16:40; checks reproduced: 76.77; 74.21 @ 54.2; 76.23 @ 80.5). Held-out test (1,481), 0.5 threshold,
+accuracy @ FLOP cost / price, both with router, one read per new router:
+- SFT (label) + Reward, trained with the price: 74.54 @ 52.2 / 66.3 (without router 51.5 / 62.8) | WW 17.6, WS 43.6, SW 10.3, SS 28.5 %.
+- SFT(Label) + GRPO(Reward), trained with the price: 74.88 @ 53.4 / 67.5 (52.7 / 64.0) | WW 6.3, WS 56.4, SW 1.1, SS 36.2 %.
+- (unchanged) FLOP-trained: 74.34 @ 50.6 / 64.6; 74.27 @ 50.7 / 64.8; GRPO (Reward) 74.21 @ 54.8 / 68.9; price-trained 75.89 @ 68.0 / 82.1.
+Summary cells: SFT (label) + Reward 74.34 / 74.54 @ 50.6 / 66.3; SFT(Label) + GRPO(Reward) 74.27 / 74.88 @ 50.7 / 67.5;
+GRPO (Reward) 74.21 / 75.89 @ 54.8 / 82.1; always strong 76.77.
+P1 HIT. P2 HIT (both price-trained pairs score higher and cost more by FLOP than their FLOP-trained pairs: +0.20 at +1.6;
++0.61 at +2.7). P3 MISSED: the three price-trained reward recipes span 1.35 points (74.54, 74.88, 75.89), not within 1.
+Reading: the price moves the label-started recipes little and the fresh-adapter GRPO (Reward) a lot (+1.68 at +13.2 by FLOP).

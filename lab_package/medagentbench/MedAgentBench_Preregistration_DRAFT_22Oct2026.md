@@ -1697,3 +1697,12 @@ S1 HIT (all three means within 0.1). S2 not read (the price without router is in
 S3 PARTLY: price with router is lower for the price-trained runs in both scenarios (57.1 vs 60.1; 59.2 vs 66.0), as predicted;
 "FLOP cost not lower" held for AI → Human → Human (43.7 vs 43.7) and MISSED for all AI (45.5 vs 46.2).
 Excel for checking: RightRoute_MedAgentBench_Cost_Table_18Dec2026.xlsx (Summary, Supporting, Notes).
+
+**18 Dec 2026 16:40–18:03 — ABLATION RUNS (registered 17 Dec) LAUNCHED BY THE QUEUE `afterprice`; first result.**
+Check 16:40–16:45 judged clean by the queue (12 CHECK lines: bars +0.3594 without --doctor-completes, +0.3607 with it; read dry
+runs 590 / 530 paths; no refusal, skip or program error); full output in /mnt/hdd/jonathan/runs/mab/ablations_17Dec_check.log,
+not yet read line by line. Runs started 16:45 (trainer 596076c9c22c, read 4cf24ae9c524); lanes 16:46 / 16:54 / 17:01, smokes OK.
+First finished: ONE router, GRPO (Reward), AI → Human → AI, seed 17: training exit 0 at 17:51; validation reward 0.508
+(bar 0.3594, met), exact 78.33; HELD-OUT (one read): exact 74.00 %, lenient 74.00 %, AI cost 36.5 % of always escalate (by FLOP,
+without router), doctor 30 of 30, failed AI decisions 0, doctor SGD 183.75. Compared run (two routers, seed 17): 73.33 %.
+At 18:03: eleven runs still to finish; GPU 37.5 GB used / 8.0 GB free.
