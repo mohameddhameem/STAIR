@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# fixed_routes_heldout_18Dec.py — v1.1 2026-12-19 (v1.0 + Featherless Llama-3.1-70B price 0.72, the most recent page copy, 3 Dec; was 2.88) (for Jonathan's line-by-line validation)
+# fixed_routes_heldout_18Dec.py — v1.0 DRAFT 2026-12-18 (for Jonathan's line-by-line validation)
 # READ-ONLY. Accuracy and cost of the four FIXED routes on the HotpotQA HELD-OUT TEST (1,481 questions), for the baseline
 # table Prof. Pan asked for on 18 Dec (always weak, always strong, and the two mixed fixed routes).
 # It reads ONE file: the stored outcomes of the four routes (router_data_standard.jsonl). No model, no GPU, no router.
@@ -16,7 +16,7 @@ GRID = sys.argv[1] if len(sys.argv) > 1 else "/mnt/hdd/jonathan/runs/config_b/ro
 UNITS = {"rw": 77, "rs": 814, "qw": 3, "qs": 115}
 PARAMS_B = {"rw": 7.0, "rs": 72.0, "qw": 3.0, "qs": 70.0}
 FIREWORKS = {"rw": 0.20, "rs": 0.90, "qw": 0.10, "qs": 0.90}                      # USD per million tokens, input = output
-FEATHERLESS = {"rw": (0.17, 0.20), "rs": (0.37, 0.40), "qw": (0.0509, 0.335), "qs": (0.72, 0.72)}   # USD per million, input / output
+FEATHERLESS = {"rw": (0.17, 0.20), "rs": (0.37, 0.40), "qw": (0.0509, 0.335), "qs": (2.88, 2.88)}   # USD per million, input / output
 TOKENS = {"r": (2048, 128), "q": (256, 64)}                                       # input, output tokens of one call
 ref = FIREWORKS["rs"] / PARAMS_B["rs"]
 flop = dict(UNITS)

@@ -5,7 +5,7 @@
 #   accuracy, share of the four routes, router tokens per question.
 # Tokens per call: AgentTTS Table 4 — retrieval 2,048 input + 128 output; answering 256 input + 64 output.
 # Featherless prices, USD per million tokens, input / output (model pages read 18 Dec 2026).
-P = {"rw": (0.17, 0.20), "rs": (0.37, 0.40), "qw": (0.0509, 0.335), "qs": (0.72, 0.72), "router": (0.04, 0.08)}
+P = {"rw": (0.17, 0.20), "rs": (0.37, 0.40), "qw": (0.0509, 0.335), "qs": (2.88, 2.88), "router": (0.04, 0.08)}
 TOK = {"r": (2048, 128), "q": (256, 64)}
 FW = {"rw": 0.20, "rs": 0.90, "qw": 0.10, "qs": 0.90, "router": 0.10}          # Fireworks size rates, for comparison
 def call(m, table):                                                             # cost of one call of model m
