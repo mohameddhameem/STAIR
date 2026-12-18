@@ -316,3 +316,9 @@ mean route cost 638.3 (training currency, by price) within 1.5 units. The compar
 information only. Reason: the manifest values were computed in evaluation mode and are the noise-free reference; the 28 Oct gate
 measured the store against a noisy copy. Precedent: the 28 Oct gate was itself revised and declared before its rerun. Other
 changes: both routers loaded before the gate (the second load removed). No outcome is read by the store. Predictions U1–U3 unchanged.
+
+**18 Dec 2026 12:18 — HELD-OUT STORE FOR THE PRICE-TRAINED ROUTER: DONE (sha a629596a2d03; run by Jonathan on his go).**
+GATE v2 passed exactly: 1,110 validation questions, mean probability of weak retrieval 0.4314 (manifest 0.4314), mean route cost
+638.3 (manifest 638.3). Against the saved scores, for information: mean|d| 0.00535, max|d| 0.06445, 9 decisions of 1,110 differ at
+0.50 — the size of the dropout noise in the saved validation scores (0.8 %). Wrote test_scores/ret_ and
+qa_grpo_fresh_objective_price_s17.jsonl (probabilities only; no outcome read). Readout pending.
