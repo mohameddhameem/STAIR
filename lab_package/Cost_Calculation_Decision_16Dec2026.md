@@ -158,3 +158,15 @@ with the cost by price; both costs with router, % of always strong. Supporting t
 Claude's recommendation (one router per row, the other training in the ablation) was not taken.
 MedAgentBench, held-out test (150): always strong 54.00 / 54.00 @ 100 / 100; all AI 60.67 / 60.67 @ 46.2 / 57.1;
 AI → Human → AI 70.00 / 63.56 @ 44.9 / 69.0; AI → Human → Human 74.45 / 74.22 @ 43.7 / 59.2.
+
+## Addendum 18 Dec 2026 10:55 — Prof. Pan's reply to the 16 Dec email (pasted by Jonathan)
+
+"The formulation of input tokens × input price + output tokens × output price is correct. But from your provided price, it seems
+that there is only one price, such as Qwen2.5-7B 0.30, Qwen2.5-72B 1.20, Llama-3.2-3B 0.06, Llama-3.1-70B 0.88. So 0.3 in
+Qwen2.5-7B denotes both input price and output price? Please clarify. I suggest reporting the cost with router, since your router
+is already very big. The reason why previous methods ignore router may be their router is small. So please consider this factor.
+From your slides, it is not so clear for me: which one is your method?"
+Meetings: 12 noon Wednesday 23 December, at his office; he is available Wednesday 6 January.
+Status after this reply: cost formulation confirmed; cost with router requested (already the reporting rule since 18 Dec 10:22).
+To answer: (1) one price = input and output price; (2) which rows in the slides are our method. Not addressed in his reply:
+whether normalized FLOPs stay as the comparison measure. The price-trained runs were treated as provisional until this reply.
