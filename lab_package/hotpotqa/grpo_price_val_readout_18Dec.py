@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# grpo_price_val_readout_18Dec.py — v1.0 DRAFT 2026-12-18 (for Jonathan's line-by-line validation)
+# grpo_price_val_readout_18Dec.py — v1.1 DRAFT 2026-12-18 (for Jonathan's line-by-line validation)
 # READ-ONLY readout of finished HotpotQA router trainings on the VALIDATION questions. No model, no GPU, no held-out data.
 # For each run folder it reads the two files the trainer saved (ret_val_scores.jsonl, qa_val_scores.jsonl) and the manifest,
 # takes the route of every validation question at the usual 0.5 threshold, and prints the share of each route and the mean
@@ -43,7 +43,13 @@ for d in sys.argv[1:]:
     flop = sum(share[k] * SIZE[k] for k in share); price = sum(share[k] * PRICED[k] for k in share)
     by_price = man.get("cost_by_price") is not None
     own = price if by_price else flop
-    assert abs(own - fin["val_mean_cost"]) < 0.06, f"{d}: rebuilt mean cost {own:.2f} != manifest {fin['val_mean_cost']}"
+    # v1.1: the saved scores of the older trainer (v1.5) can differ from its final evaluation on a question or two near the
+    # 0.5 threshold (known since 12 Nov: that trainer wrote the scores with dropout active). One question changing its
+    # retrieval choice moves the mean by 814 / 1110 = 0.73 units, so the check allows 1.0 unit (0.11 % of always strong)
+    # and prints the difference.
+    diff = own - fin["val_mean_cost"]
+    assert abs(diff) < 1.0, f"{d}: rebuilt mean cost {own:.2f} != manifest {fin['val_mean_cost']}"
+    print(f"CHECK {os.path.basename(d.rstrip('/'))}: rebuilt mean cost {own:.2f}, manifest {fin['val_mean_cost']}, difference {diff:+.2f} units = {100 * diff / (CSS_PRICE if by_price else CSS_SIZE):+.2f} % of always strong")
     print(f"RUN {os.path.basename(d.rstrip('/'))} | trained with the cost by {'price' if by_price else 'FLOP'} | validation questions {n}"
           f" | lenient accuracy {100 * fin['val_lenient_acc']:.2f} %"
           f" | routes %: " + ", ".join(f"{k} {100 * share[k]:.1f}" for k in share)

@@ -206,3 +206,9 @@ router's own cost, at the 0.5 threshold. No model, no GPU, no held-out data. Che
 Predictions: V1 FLOP-trained run: 74.68 % at about 49.2 % by FLOP (as recorded 28 Oct). V2 its cost by price is between 60 and
 75 %. V3 price-trained run: 76.13 % at 68.5 % by price; its retrieval-escalation share is HIGHER than the FLOP-trained run's
 (the mean probability of weak retrieval was 0.43), i.e. prediction Q3 of 17 Dec is expected to miss.
+
+**18 Dec 2026 10:51 — VALIDATION READOUT v1.0 STOPPED BY ITS OWN CHECK; v1.1 registered.** First run (sha a5921f786961): for the
+FLOP-trained run the rebuilt mean cost was 458.18 against the manifest's 457.5 (0.68 units = 0.07 % of always strong); nothing
+printed for either run. Reading: about one validation question has a different retrieval choice in the saved scores than in the
+trainer's final evaluation (one question = 0.73 units), consistent with the issue found 12 Nov (trainer v1.5 wrote the saved
+scores with dropout active). v1.1 (sha 1961d91fc278): the check allows 1.0 unit and prints the difference; nothing else changed.
