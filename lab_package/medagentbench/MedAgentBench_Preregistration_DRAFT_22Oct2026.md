@@ -1667,3 +1667,17 @@ AI cost as printed (% of always escalate, cost by price), seeds 17 / 18 / 19:
 R2 (accuracy within 2 points of the compared run in at least 6 of 9): HIT, 7 of 9 (misses: AI → Human → AI seeds 18 and 19).
 R3 and R4: not yet read (the pasted log lines are cut at 200 characters; R3 needs the re-costing script v2).
 Not yet measured: cost as % of always strong alone and the router's own cost for these runs.
+
+**18 Dec 2026 10:30 — REGISTRATION (before the run): re-costing script v2, read-only.** `cost_tables_price_v2_DRAFT.py`
+(sha 202098328acf) = v1.0 (sha eb67fdf661c4) + Fireworks prices 0.20 / 0.90 / 0.10; runs trained with the cost by price are read
+(checked per instance: weak part × weak cost factor + strong part = stored cost; prices in the manifest must equal the script's);
+TABLE lines in the reporting format decided 18 Dec (Jonathan 10:22–10:29: "Accuracy @ FLOP Cost(with router) / Price (with
+router)", mean over the three seeds in the summary, one line per seed in the supporting table), as % of always strong alone,
+router charged at stages where it has a choice (proposed 10:23; not explicitly confirmed by him). No model, no GPU, no held-out
+read: routes and outcomes are the stored ones. Runs to read: the nine trained with the cost by model size (all AI of 15 Dec; the
+two rows with costs of 16 Dec, option A) and the nine trained with the cost by price (17 Dec).
+Predictions (from the 16 Dec figures, derived 18 Dec 10:25): S1 runs trained with the cost by model size, mean of three seeds:
+all AI 60.67 @ 46.2 / 60.1; AI → Human → AI 70.00 @ 44.9 / 69.7; AI → Human → Human 74.45 @ 43.7 / 65.9, each within 0.5 points.
+S2 runs trained with the cost by price: price without router within 0.3 of 55.1 / 56.0 / 56.6 (all AI), 66.9 / 66.6 / 67.9
+(AI → Human → AI), 55.6 / 58.3 / 59.1 (AI → Human → Human). S3 for all AI and AI → Human → Human, the price with router is lower
+for the runs trained with the cost by price than for those trained with the cost by model size, and their FLOP cost is not lower.
