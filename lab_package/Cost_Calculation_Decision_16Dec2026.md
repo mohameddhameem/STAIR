@@ -180,3 +180,47 @@ escalates the stage; at most two executions per stage). Every training recipe fo
 are trained. No recipe is called "the RightRoute recipe"; GRPO (Reward) is described as the recipe used for the main results.
 Known gap, stated to Jonathan: the HotpotQA trainers charge the route with both stages escalated as always strong alone in the
 reward (100 %), while the method and the reported cost count the weak executions too (108.6 % by FLOP, 119.7 % by price).
+
+## Addendum, 18 Dec 23:25 – 19 Dec 00:18 — price source: Fireworks withdrawn, Featherless results (findings, no decision yet)
+
+**Why.** Prof. Pan's second email (18 Dec): the Fireworks rates are size-class list rates, but all five models show "Serverless: Not Supported" on Fireworks (dedicated GPU only), so they cannot be bought per token there. He found Featherless, asked for (1) a recalculation of the existing results with Featherless prices including the router, no retraining; (2) accuracy and cost of always strong, always weak and other baselines in the same table; (3) FLOP- and Fireworks-based results kept as supplementary.
+
+**Rule stated by Jonathan (19 Dec 00:07–00:16).** A provider qualifies when its OWN website says the model is sold per token, with a price; country limits are to be reported; one provider (two at most) must cover all five models.
+
+**Provider search (four passes + deep search; report `Per token providers for five models`, 19 Dec).** Only Featherless publishes a per-token price for all five. The 1.5B model decides it: no other provider publishes a price for it (packet.ai Token Factory lists it live, without a price, and none of the other four). DeepInfra: four at most (72B 0.36/0.40, Llama-3B 0.012/0.024, Llama-70B 0.23/0.40 on its pages; Qwen2.5-7B 0.04/0.10 on its model page but absent from its pricing page — unresolved). SiliconFlow: Qwen 7B 0.05/0.05 and 72B 0.59/0.59 only. Novita, Together, Nebius, Alibaba, Groq, Cerebras, SambaNova have retired one or more of the models. No Singapore restriction found for the passing providers (terms of service only; no purchase tested). Our own router (1.5B + adapter) could be served per token only by Featherless, as merged public weights.
+
+**Featherless prices (USD per million tokens, input / output; model pages read 18 Dec).** Qwen2.5-1.5B 0.04 / 0.08; Qwen2.5-7B 0.17 / 0.20; Qwen2.5-72B 0.37 / 0.40; Llama-3.2-3B 0.0509 / 0.335; Llama-3.1-70B **0.72 / 0.72 on a page copy of 3 Dec, 2.88 / 2.88 on a copy of 13 Nov — UNRESOLVED, to be read on the live page.**
+
+**MedAgentBench, held-out test (150), exact match, mean of three seeds — MEASURED on the lab 18 Dec 23:55** (`medagentbench/reprice_featherless_18Dec.py`, sha 21ba80cf4ac9, read-only on `cost_tables_price_v2_18Dec/cost_tables.json`). AI cost with router, % of always strong; Featherless as a range (all weak/strong tokens at the input price to all at the output price, because the cost table stores one token total per model):
+
+| Setting | Router trained on | Accuracy | FLOP | Fireworks | Featherless |
+|---|---|---|---|---|---|
+| Always strong | – | 54.00 | 100 | 100 | 100 |
+| Always weak | – | 12.00 | 23.0 | 52.6 | 108.8 to 118.4 |
+| All AI | FLOP | 60.67 | 46.2 | 60.1 | 84.7 to 88.8 |
+| All AI | price | 60.67 | 45.5 | 57.1 | 77.2 to 80.6 |
+| AI → Human → AI | FLOP | 70.00 | 44.9 | 69.6 | 113.5 to 120.9 |
+| AI → Human → AI | price | 63.56 | 40.5 | 69.0 | 120.0 to 128.6 |
+| AI → Human → Human | FLOP | 74.45 | 43.7 | 66.0 | 105.4 to 112.0 |
+| AI → Human → Human | price | 74.22 | 43.7 | 59.2 | 86.2 to 90.7 |
+
+Cause: always weak uses 3,619,662 weak tokens against 1,528,002 strong tokens for always strong (2.37 times), and a weak token at Featherless costs 46 to 50 % of a strong one. "Price" in the second column = trained with the Fireworks ratio, not with Featherless prices.
+
+**HotpotQA, held-out test (1,481), lenient, seed 17, 0.5 threshold** — arithmetic on the measured route shares with the AgentTTS token counts per call (retrieval 2,048 + 128, answering 256 + 64) (`hotpotqa/reprice_featherless_hotpotqa_18Dec.py`); reads about 1 point above the stored-cost method. Cost with router, % of always strong:
+
+| Recipe | Trained on | Accuracy | FLOP | Fireworks | Featherless, Llama-70B at 2.88 | at 0.72 |
+|---|---|---|---|---|---|---|
+| SFT (label) | – | 69.89 | 48.2 | 62.1 | 57.0 | 79.5 |
+| SFT (label) + Reward | FLOP | 74.34 | 50.6 | 64.6 | 77.6 | 86.2 |
+| SFT (label) + Reward | price | 74.54 | 52.2 | 66.3 | 81.9 | 88.5 |
+| SFT(Label) + GRPO(Reward) | FLOP | 74.27 | 50.7 | 64.8 | 78.5 | 86.5 |
+| SFT(Label) + GRPO(Reward) | price | 74.88 | 53.4 | 67.5 | 92.1 | 91.8 |
+| GRPO (Reward) | FLOP | 74.21 | 54.8 | 68.9 | 96.3 | 93.9 |
+| GRPO (Reward) | price | 75.89 | 68.0 | 82.1 | 103.4 | 105.6 |
+| Always strong | – | 76.77 | 100 | 100 | 100 | 100 |
+
+**HotpotQA fixed routes — MEASURED on the lab 19 Dec 00:13** (`hotpotqa/fixed_routes_heldout_18Dec.py`, sha 6f9ec88df9d3; a fixed route is charged its two models only, no router). Accuracy @ FLOP / Fireworks / Featherless at 2.88 (script output) / at 0.72 (same arithmetic, not from the script): always weak 50.30 @ 8.6 / 19.7 / 23.6 / 39.3; weak retrieval + strong answer 64.01 @ 20.7 / 31.6 / 74.9 / 58.1; strong retrieval + weak answer 61.78 @ 87.9 / 88.2 / 48.7 / 81.1; always strong 76.77 @ 100. At least one route correct: 81.50 %.
+
+**Corrections recorded.** (a) Fireworks was presented by Claude as "the provider that lists all five"; the models are not sold serverless there. (b) DeepInfra and Novita were listed from trackers as covering four models; the trackers are stale. (c) The Featherless Llama-3.1-70B price of 2.88 came from an older page copy.
+
+**Open, for discussion with Prof. Pan (no decision taken):** which Llama-3.1-70B price is live; retraining the routers with Featherless prices; reporting total cost including failure and doctor cost for the human-escalation settings; a sensitivity table (SiliconFlow, DeepInfra) and the break-even price ratio; the "weak not first" variant.
