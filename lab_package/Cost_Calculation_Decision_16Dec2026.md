@@ -146,3 +146,15 @@ output cost_tables_price_v2_18Dec). Mean of three seeds, accuracy @ FLOP cost / 
 - AI → Human → Human: trained on FLOP 74.45 @ 43.7 / 66.0; trained on price 74.22 @ 43.7 / 59.2.
 Open (his proposal, 10:41, not decided): in the main table, take the FLOP figure from the router trained on FLOP and the price
 figure from the router trained on price.
+
+## Addendum 18 Dec 2026 10:46 — summary table format (Jonathan, decided)
+
+"Let's follow my alternative because we can show all information in one table. with three seeds, we can have supporting table.
+RightRoute, all AI 60.67 / 60.67 @ 46.2 / 57.1"
+Summary cell: accuracy trained on FLOP / accuracy trained on price @ FLOP cost / price, mean of three seeds. The first accuracy
+and the FLOP cost are from the router trained with the cost by FLOP; the second accuracy and the price are from the router trained
+with the cost by price; both costs with router, % of always strong. Supporting table: the same cell per seed. This replaces the
+10:29 single-accuracy cell and settles the 10:41 proposal. Consequence: every result reported in this format needs both trainings.
+Claude's recommendation (one router per row, the other training in the ablation) was not taken.
+MedAgentBench, held-out test (150): always strong 54.00 / 54.00 @ 100 / 100; all AI 60.67 / 60.67 @ 46.2 / 57.1;
+AI → Human → AI 70.00 / 63.56 @ 44.9 / 69.0; AI → Human → Human 74.45 / 74.22 @ 43.7 / 59.2.
