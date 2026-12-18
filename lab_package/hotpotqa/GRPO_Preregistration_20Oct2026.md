@@ -258,3 +258,17 @@ Mean tokens per router call: retrieval 363, answering after weak retrieval 376, 
 W1 MISSED: the router reads fewer tokens than predicted (about 750, not 1,000–4,000), so it adds less (0.6 by FLOP, 3.3–3.4 by
 price). In the format of 18 Dec: 74.68 / 76.13 @ 49.9 / 71.6 (validation, with router, one seed). Limit unchanged: stage costs
 on AgentTTS's fixed token counts, router tokens measured.
+
+**18 Dec 2026 12:10 — CORRECTION: the HotpotQA costs reported today are in the TRAINING currency, not the evaluation accounting.**
+Found while reading `grpo_test_readout.py` / `grpo_fresh_random500_view.py` to prepare the held-out reads. The trainer charges the
+route "strong retrieval → strong answer" as always strong alone (929 units); the evaluation accounting used for every held-out
+figure counts everything that ran under weak-first (route costs 80 / 195 / 894 / 1,009, so that route is 108.6 % of always strong).
+Today's validation readouts (`grpo_price_val_readout_18Dec.py`, `grpo_router_cost_18Dec.py`) used the training currency:
+49.3 / 62.9 by FLOP and 56.7 / 68.3 by price without router, 49.9 and 71.6 in the summary cell. These are NOT comparable with the
+held-out figures (e.g. 74.21 @ 54.2 %) and understate the cost under the governing method (weak model first at every stage).
+Derived from the measured route shares (not yet re-measured): FLOP-trained 52.4 → 53.0 with router by FLOP, 63.8 → 67.1 by price;
+price-trained 67.5 → 68.1 by FLOP, 78.8 → 82.2 by price; summary cell 74.68 / 76.13 @ 53.0 / 82.2 in place of @ 49.9 / 71.6.
+The price training itself (17 Dec) used the training currency, as every earlier HotpotQA training did.
+Decisions (Jonathan, 12:08 "I agree"): step 1, read-only price and router cost on the held-out test for the recipes trained with
+the FLOP cost; held-out test read of the price-trained GRPO (Reward) router; the 0.5 threshold for every row; the two
+label-recipe price trainings decided after these numbers.
