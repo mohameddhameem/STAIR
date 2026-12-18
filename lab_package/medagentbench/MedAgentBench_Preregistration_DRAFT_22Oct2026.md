@@ -1656,3 +1656,14 @@ Two routers, GRPO (Reward), exact match in training, with costs, failure price l
 - Reward: expected-failure reward (option A); cost by model size; failure cost SGD 657 / 661, doctor SGD 4.67 / 7.58, failure price limited to 15 in training only.
 - Runs: twelve, seeds 17, 18, 19; rows AI -> Human -> AI and AI -> Human -> Human. (a) Number of routers: one router, GRPO (Reward). (b) Training recipe: two routers, All-Paths (Reward). Both compared with two routers, GRPO (Reward), option A runs of 16 Dec.
 - Predictions: A1: one router within 2 points of two routers in exact-match accuracy on the mean over seeds, in both rows (earlier finding: no real improvement from two routers on MedAgentBench). A2: All-Paths (Reward) within 2 points of GRPO (Reward) on the mean over seeds, in both rows. A3: the doctor takes all 30 high-risk decisions with 0 failed AI decisions in at least 10 of the 12 runs.
+
+**18 Dec 2026 10:15 — PRICE RETRAINING OUTCOME (nine runs, read from the run log pasted by Jonathan; provisional until Prof. Pan
+confirms the price measure).** Runs 17 Dec 13:14–17:03, all training exits 0, all smokes OK. Held-out test (150), exact match and
+AI cost as printed (% of always escalate, cost by price), seeds 17 / 18 / 19:
+- all AI: 60.67 / 60.67 / 60.67 @ 36.1 / 36.7 / 37.1 (compared runs, cost by size in training: 60.67 × 3).
+- AI → Human → AI: 72.67 / 59.33 / 58.67 @ 43.8 / 43.6 / 44.5; seed 19 validation below its bar (0.2385 vs 0.2771), read once and
+  marked; seed 18 first lookup weak 120, strong 0 (compared runs: 73.33 / 74.00 / 62.67).
+- AI → Human → Human: 74.67 / 74.67 / 73.33 @ 36.4 / 38.2 / 38.7 (compared runs: 74.67 / 74.67 / 74.00).
+R2 (accuracy within 2 points of the compared run in at least 6 of 9): HIT, 7 of 9 (misses: AI → Human → AI seeds 18 and 19).
+R3 and R4: not yet read (the pasted log lines are cut at 200 characters; R3 needs the re-costing script v2).
+Not yet measured: cost as % of always strong alone and the router's own cost for these runs.

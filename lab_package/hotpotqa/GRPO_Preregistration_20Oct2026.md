@@ -189,3 +189,11 @@ as registered; MedAgentBench price runs still running (this run will wait); GPU 
 price runs) to end. The launch is recorded as his go and as confirmation of the four configuration points (fixed stored token
 counts with Fireworks prices; fresh adapter, 6 epochs, reward router prompt, G 8, λ 0.10; seed 17; validation only, no bar).
 He did not state that he had read the trainer changes and the queue script line by line.
+
+**18 Dec 2026 10:15 — HOTPOTQA PRICE RUN OUTCOME (read from the log pasted by Jonathan; preliminary, one seed, validation only).**
+17 Dec 17:05 MedAgentBench runs ended; 17:07 smoke OK with route costs 19.74 / 32.42 / 107.05 / 100; training 17:07–20:41, exit 0.
+Validation (1,110): reward 0.6799, lenient accuracy 76.13 %, mean route cost 638.3 = 68.5 % of always strong by price, mean
+probability of weak retrieval 0.4314. Compared run (cost by size in training), greedy on validation: 74.68 @ 49.2 % by size.
+Q1 HIT. Q2 HIT (68.5 % ≤ 100 %). Q3 and Q4 not yet read: the retrieval-escalation share needs the per-question choices, and the
+compared run's cost by price has not been computed. The mean probability of weak retrieval (0.43, against about 0.6 in earlier
+runs) points to MORE escalated retrieval, i.e. against Q3.
