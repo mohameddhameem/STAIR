@@ -420,3 +420,8 @@ with trainer v1.5; these use v1.8 without price options (options added since, de
 Predictions: S1 validation lenient accuracy within 1.5 points of seed 17 for each training (FLOP 74.68; price 76.13). S2 in both
 seeds the price-trained router has a lower mean probability of weak retrieval than the FLOP-trained one (seed 17: 0.43 against
 about 0.6). S3 in both seeds the price-trained router scores higher on validation than the FLOP-trained one.
+
+**18 Dec 2026 18:14:13 — HOTPOTQA SEEDS 18 AND 19 QUEUED (lab, tmux `hotpotseeds`, lock /tmp/jonathan_hotpotseeds_18Dec.lock, log
+/mnt/hdd/jonathan/runs/config_b/hotpotseeds_18Dec_run.log).** Launched by Jonathan (his go); trainer sha as registered; four run
+folders planned (price s18, flop s18, price s19, flop s19); waiting for tmux `afterprice` (the ablation runs). He did not state a
+line-by-line read of the queue script.
