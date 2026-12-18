@@ -222,3 +222,16 @@ and the scores are saved after the final evaluate() call, so every trainer versi
 v1.2: the check allows 3.0 units (0.32 % of always strong) and prints the difference; costs from this readout are good to about
 0.3 points. To fix properly (not done): a trainer version that saves the scores in evaluation mode, or a re-scoring of the
 validation questions with the saved adapters.
+
+**18 Dec 2026 10:53 — VALIDATION READOUT v1.2 OUTCOME (sha 0b169d764309; read-only; 1,110 validation questions, seed 17, 0.5
+threshold, cost WITHOUT router, % of always strong; good to about 0.3 points).**
+- Trained with the cost by FLOP: 74.68 % | weak retrieval → strong answer 64.1 %, strong → strong 35.9 %, no weak answers |
+  49.3 by FLOP / 56.7 by price (difference to manifest +0.68 units).
+- Trained with the cost by price: 76.13 % | weak retrieval → strong answer 46.9 %, strong → strong 53.1 %, no weak answers |
+  62.9 by FLOP / 68.3 by price (difference to manifest −1.72 units; manifest 68.5).
+V1 HIT. V2 MISSED (56.7). V3 HIT: retrieval escalated 53.1 % against 35.9 %, so Q3 of 17 Dec MISSED. Reading: neither router uses
+the weak answer, so the choice is between weak retrieval → strong answer and strong → strong; the saving from staying with weak
+retrieval is 79.0 points of always strong by FLOP and 67.6 by price, so with the cost by price escalating retrieval is penalised
+less and the router escalates more. The two runs are two operating points (more accuracy at more cost), not a better and a worse
+router; neither dominates on either cost measure. In the format of 18 Dec: 74.68 / 76.13 @ 49.3 / 68.3 (validation, without
+router, one seed). Not yet available: router cost; held-out test for the price-trained run.
