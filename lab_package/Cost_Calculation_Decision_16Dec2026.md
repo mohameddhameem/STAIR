@@ -134,3 +134,15 @@ files for checking.
 Summary table: mean over the three seeds of accuracy @ FLOP cost / price (both with router), with the range in brackets; caption
 states "three seeds". Supporting table: one line per seed in the same format. No best-seed figure in the summary (his 10:22
 proposal to show the best result was replaced by the mean after discussion).
+
+## Addendum 18 Dec 2026 10:41 — ablation: cost measure used in training (Jonathan)
+
+"We have ablation experiment with two different training recipes. We should record this and add into ablation study."
+Ablation recorded: the same method (GRPO (Reward), two routers, option A) trained with the cost by FLOP in the reward against
+trained with the cost by price in the reward; MedAgentBench, held-out test (150), three seeds, measured 18 Dec (re-costing v2,
+output cost_tables_price_v2_18Dec). Mean of three seeds, accuracy @ FLOP cost / price, both with router, % of always strong:
+- all AI: trained on FLOP 60.67 @ 46.2 / 60.1; trained on price 60.67 @ 45.5 / 57.1.
+- AI → Human → AI: trained on FLOP 70.00 @ 44.9 / 69.6; trained on price 63.56 @ 40.5 / 69.0.
+- AI → Human → Human: trained on FLOP 74.45 @ 43.7 / 66.0; trained on price 74.22 @ 43.7 / 59.2.
+Open (his proposal, 10:41, not decided): in the main table, take the FLOP figure from the router trained on FLOP and the price
+figure from the router trained on price.
