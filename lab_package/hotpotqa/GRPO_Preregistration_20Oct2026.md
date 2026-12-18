@@ -285,3 +285,24 @@ Checks inside: always strong 76.77; GRPO (Reward) at 0.5 = 74.21 @ 54.2; SFT(Lab
 Predictions: T1 GRPO (Reward), FLOP-trained: 74.21 @ about 54.8 with router by FLOP and 68 to 70 by price. T2 at 0.5 the three
 label-started recipes cost less and score lower than at their registered thresholds. T3 the router adds 0.5 to 0.7 points by
 FLOP and 3 to 4 by price for every recipe.
+
+**18 Dec 2026 12:11 — TRAINING RECIPES ON THE HELD-OUT TEST, OUTCOME (sha ecb66f353de5; read-only; run by Jonathan, which
+he was told is his acceptance of the 0.5 threshold as a new operating point for the first three recipes).** Checks reproduced:
+always strong 76.77; GRPO (Reward) at 0.5 = 74.21 @ 54.2; SFT(Label) + GRPO(Reward) at 0.95 / 0.55 / 0.65 = 76.23 @ 80.5.
+Router tokens per call: SFT router prompt 388 / 401 / 409; reward router prompt 379 / 392 / 400 (retrieval / answering after
+weak / after strong retrieval). Held-out test (1,481), 0.5 threshold, accuracy @ FLOP cost / price, both with router:
+- SFT (label): 69.89 @ 48.2 / 62.1 (without router 47.5 / 58.6) | routes WW 45.7, WS 13.2, SW 31.3, SS 9.9 %.
+- SFT (label) + Reward: 74.34 @ 50.6 / 64.6 (49.9 / 61.1) | WW 22.3, WS 39.7, SW 13.1, SS 24.9.
+- SFT(Label) + GRPO(Reward): 74.27 @ 50.7 / 64.8 (50.1 / 61.3) | WW 21.8, WS 40.2, SW 11.7, SS 26.2.
+- GRPO (Reward), trained with the FLOP cost: 74.21 @ 54.8 / 68.9 (54.2 / 65.5) | WW 0, WS 62.1, SW 0, SS 37.9.
+T1 HIT, T2 HIT, T3 HIT (router 0.6–0.7 by FLOP, 3.4–3.5 by price; 771–784 tokens per question).
+
+**18 Dec 2026 12:20 — REGISTRATION (before the run): held-out test read of the GRPO (Reward) router trained with the price.**
+Store `grpo_price_test_store.py` (sha a28d4c8df27b) = `grpo_fresh_test_store.py` (reviewed 28 Oct) with three changes: adapter
+folder, output names, refuse-if-exists guard. GPU, about 5 minutes; writes probabilities only. Its gate (reproduce 25 of the
+run's own saved validation scores: 0 decision flips at 0.50 / 0.80, mean difference < 0.01, max < 0.05) is unchanged; the saved
+scores carry dropout noise (found today), so the gate may stop the run — then nothing is scored. Readout: the registered
+`recipes_heldout_cost_18Dec.py`, 0.5 threshold, one read. Routing level: stage-level. Scoring in training: token F1 minus cost
+by price (training currency). Scoring reported: lenient match, held-out test (1,481), evaluation accounting.
+Predictions: U1 accuracy 75.0 to 75.8 (validation 76.13, usual drop 0.4 to 1.1). U2 FLOP cost with router 67 to 70, price with
+router 81 to 84. U3 retrieval escalated on 51 to 56 % of the questions.
