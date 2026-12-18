@@ -351,3 +351,12 @@ costs 107 % by price). Scoring reported: validation only; held-out reads follow,
 Predictions: P1 all three print route costs 19.74 / 32.42 / 107.05 / 100. P2 on the held-out test at 0.5, each price-trained
 pair scores higher than its FLOP-trained pair (74.34, 74.27) and costs more by FLOP, as GRPO (Reward) did. P3 the three
 price-trained reward recipes land within 1 point of each other in accuracy (GRPO (Reward): 75.89).
+
+**18 Dec 2026 12:26 — CHECK (lab, no GPU), clean.** Three trainers as registered (2e85b7662f2f, e9c2bab71c2e, d048e94661d8). Lab
+copies of the 15 Oct reward trainers = repository copies (ret d4c6251d339b, qa bea7cf3271e2). Both price trainers print route
+costs 19.74 / 32.42 / 107.05 / 100 and factors 2.2857 / 1 / 2.6667 / 1.0286. Compared runs' manifests: reward_train_ret and
+reward_train_qa — warm start from the SFT (label) routers, lr 1e-5, 3 epochs, seed 17, λ 0.10 (β 0.03), c_ss 929;
+grpo_ret_qa_a1 — trainer v1.1, warm start from both SFT (label) routers, lr 1e-5, 3 epochs, seed 17, λ 0.10, β 0.03, G 8,
+kill baseline 0.6892; no prompt field (v1.1 predates the prompt option: the SFT router prompt). The registered settings of run 3
+match. Stated differences of run 3 from the 21 Oct run besides the price: trainer v1.8 in place of v1.1 (options added since, defaults
+unchanged), and no kill baseline (0.6892 is a FLOP-cost reward). GPU 19.5 GB used / 26.0 GB free. Not launched.
