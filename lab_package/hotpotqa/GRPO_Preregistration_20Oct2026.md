@@ -306,3 +306,13 @@ scores carry dropout noise (found today), so the gate may stop the run — then 
 by price (training currency). Scoring reported: lenient match, held-out test (1,481), evaluation accounting.
 Predictions: U1 accuracy 75.0 to 75.8 (validation 76.13, usual drop 0.4 to 1.1). U2 FLOP cost with router 67 to 70, price with
 router 81 to 84. U3 retrieval escalated on 51 to 56 % of the questions.
+
+**18 Dec 2026 12:12 — HELD-OUT STORE STOPPED BY ITS GATE; nothing scored, held-out test untouched.** GATE over 25 validation rows:
+mean|d| 0.00846, max|d| 0.02734 (both inside the limits), decision flips 1 (limit 0) → refused. As cautioned at registration:
+the reference (the trainer's saved validation scores) was written with dropout active.
+**GATE v2, declared before the rerun (store sha a629596a2d03):** the store repeats the trainer's final evaluation on all 1,110
+validation questions in evaluation mode and must reproduce the manifest: mean probability of weak retrieval 0.4314 within 0.002,
+mean route cost 638.3 (training currency, by price) within 1.5 units. The comparison with the saved scores is printed for
+information only. Reason: the manifest values were computed in evaluation mode and are the noise-free reference; the 28 Oct gate
+measured the store against a noisy copy. Precedent: the 28 Oct gate was itself revised and declared before its rerun. Other
+changes: both routers loaded before the gate (the second load removed). No outcome is read by the store. Predictions U1–U3 unchanged.
