@@ -382,3 +382,9 @@ that script's own check. DEVIATION, stated: the ablation check is judged by the 
 or assertion in its output), not read by Claude and Jonathan before the launch; its full output is kept in
 /mnt/hdd/jonathan/runs/mab/ablations_17Dec_check.log and is read afterwards. Held-out reads in PART 1 and the ablation runs'
 held-out reads happen unattended; launching the queue is Jonathan's go for them.
+
+**18 Dec 2026 13:42:16 — QUEUE AFTER THE PRICE TRAININGS LAUNCHED (lab, tmux `afterprice`, lock /tmp/jonathan_afterprice_18Dec.lock,
+log /mnt/hdd/jonathan/runs/config_b/afterprice_18Dec_run.log).** Launched by Jonathan (his go, including the unattended held-out
+reads and the ablation check judged by the queue); hashes accepted; 13:42 waiting for `recipesprice`. Status of the trainings at
+13:40: SFT (label) + Reward retrieval router finished 13:12 (43 min; validation expected reward 0.7216, AUC against labels 0.867);
+answering router running since 13:12.
