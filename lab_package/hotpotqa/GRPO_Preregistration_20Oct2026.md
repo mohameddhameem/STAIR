@@ -272,3 +272,16 @@ The price training itself (17 Dec) used the training currency, as every earlier 
 Decisions (Jonathan, 12:08 "I agree"): step 1, read-only price and router cost on the held-out test for the recipes trained with
 the FLOP cost; held-out test read of the price-trained GRPO (Reward) router; the 0.5 threshold for every row; the two
 label-recipe price trainings decided after these numbers.
+
+**18 Dec 2026 12:15 — REGISTRATION (before the run): training recipes on the held-out test, read-only (step 1).**
+`recipes_heldout_cost_18Dec.py` (sha ecb66f353de5). Stored held-out scores (lab listing 12:09): ret/qa_label = SFT (label);
+ret/qa_reward = SFT (label) + Reward; ret/qa_grpo_a1 = SFT(Label) + GRPO(Reward); ret/qa_grpo_fresh_objective = GRPO (Reward).
+One fixed rule for every recipe: 0.5 threshold at both stages (Jonathan, 12:08). Output: accuracy @ FLOP cost / price, both with
+router, % of always strong, evaluation accounting (everything that ran is counted). No model, no GPU.
+HELD-OUT EXPOSURE, stated: for the first three recipes the 0.5 threshold is a new operating point on the held-out test (their
+registered reads used thresholds chosen on validation). It is a fixed rule set before the run, not chosen from test results;
+the registered figures (76.70 @ 89.9, 75.96 @ 71.6, 76.23 @ 80.5, 75.89 @ 69.7) remain the registered reads.
+Checks inside: always strong 76.77; GRPO (Reward) at 0.5 = 74.21 @ 54.2; SFT(Label) + GRPO(Reward) at 0.95 / 0.55 / 0.65 = 76.23 @ 80.5.
+Predictions: T1 GRPO (Reward), FLOP-trained: 74.21 @ about 54.8 with router by FLOP and 68 to 70 by price. T2 at 0.5 the three
+label-started recipes cost less and score lower than at their registered thresholds. T3 the router adds 0.5 to 0.7 points by
+FLOP and 3 to 4 by price for every recipe.
