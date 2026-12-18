@@ -128,3 +128,9 @@ router) / Price (with router)." With three seeds: one such line per seed.
 Both costs include the router's own calls and are stated as % of always strong alone. This replaces the 17 Dec format in the
 results tables (which showed the cost without the router, the router separately). The cost without the router stays in the data
 files for checking.
+
+## Addendum 18 Dec 2026 10:23 — summary and supporting tables (Jonathan: "I agree on the mean.")
+
+Summary table: mean over the three seeds of accuracy @ FLOP cost / price (both with router), with the range in brackets; caption
+states "three seeds". Supporting table: one line per seed in the same format. No best-seed figure in the summary (his 10:22
+proposal to show the best result was replaced by the mean after discussion).
