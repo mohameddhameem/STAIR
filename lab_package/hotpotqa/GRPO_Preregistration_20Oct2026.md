@@ -249,3 +249,12 @@ answering) while the router's tokens are measured, so if the router's prompts ar
 prompt itself was measured at 11,520 tokens earlier (against 2,048 stated by AgentTTS). The token basis is still not decided.
 Prediction: W1 the router reads between 1,000 and 4,000 tokens per question in total, adding 1 to 3.5 points by FLOP and 4.5 to
 18 points by price.
+
+**18 Dec 2026 10:57 — ROUTER COST ON HOTPOTQA, OUTCOME (sha 9cac8bad9562; read-only; 1,110 validation questions, seed 17).**
+Mean tokens per router call: retrieval 363, answering after weak retrieval 376, after strong retrieval 397; longest call 3,103.
+- Trained with the cost by FLOP: 74.68 % | router 745 tokens per question | FLOP 49.3 → 49.9 with router (+0.6) | price 56.7 →
+  60.0 with router (+3.3).
+- Trained with the cost by price: 76.13 % | router 752 tokens per question | FLOP 62.9 → 63.5 (+0.6) | price 68.3 → 71.6 (+3.4).
+W1 MISSED: the router reads fewer tokens than predicted (about 750, not 1,000–4,000), so it adds less (0.6 by FLOP, 3.3–3.4 by
+price). In the format of 18 Dec: 74.68 / 76.13 @ 49.9 / 71.6 (validation, with router, one seed). Limit unchanged: stage costs
+on AgentTTS's fixed token counts, router tokens measured.
