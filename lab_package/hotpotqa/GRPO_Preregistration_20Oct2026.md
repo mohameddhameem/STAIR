@@ -197,3 +197,12 @@ probability of weak retrieval 0.4314. Compared run (cost by size in training), g
 Q1 HIT. Q2 HIT (68.5 % ≤ 100 %). Q3 and Q4 not yet read: the retrieval-escalation share needs the per-question choices, and the
 compared run's cost by price has not been computed. The mean probability of weak retrieval (0.43, against about 0.6 in earlier
 runs) points to MORE escalated retrieval, i.e. against Q3.
+
+**18 Dec 2026 10:50 — REGISTRATION (before the run): validation readout, read-only.** `grpo_price_val_readout_18Dec.py` reads the
+saved validation scores and manifests of two finished trainings (fresh adapter, 6 epochs, reward router prompt, seed 17): the one
+trained with the cost by FLOP (`grpo_ret_qa_a1_fresh_ep6_objective`) and the one trained with the cost by price
+(`grpo_ret_qa_fresh_ep6_objective_price_s17`), and prints route shares and the mean route cost by FLOP and by price, without the
+router's own cost, at the 0.5 threshold. No model, no GPU, no held-out data. Check inside: rebuilt mean cost = manifest.
+Predictions: V1 FLOP-trained run: 74.68 % at about 49.2 % by FLOP (as recorded 28 Oct). V2 its cost by price is between 60 and
+75 %. V3 price-trained run: 76.13 % at 68.5 % by price; its retrieval-escalation share is HIGHER than the FLOP-trained run's
+(the mean probability of weak retrieval was 0.43), i.e. prediction Q3 of 17 Dec is expected to miss.
