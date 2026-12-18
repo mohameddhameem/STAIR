@@ -120,3 +120,11 @@ Jonathan: "can we put HotpotQA experiment with price into the waiting list?" Add
 1. Read-only re-costing of the stored HotpotQA runs (cost by FLOPs and by price, with measured tokens; router cost; share of questions where retrieval is escalated). No GPU.
 2. HotpotQA retraining with the cost by price in the reward (Fireworks rates: Qwen 7B 0.20 and 72B 0.90 for retrieval; Llama 3B 0.10 and 70B 0.90 for answering). Needs a trainer change for validation, a registration with predictions and the three checks; to start after the nine MedAgentBench price runs launched at 13:13 (the launch script waits for free GPU memory).
 Open before step 2, to be confirmed by Jonathan one by one: cost basis (measured tokens or AgentTTS's fixed cost per call); recipe (GRPO (Reward) assumed); seeds (17, 18, 19 assumed); which runs may read the held-out test.
+
+## Addendum 18 Dec 2026 10:22 — reporting format (Jonathan)
+
+"I think we should have below items for the cost: FLOP With router / Price With Router. Basically Accuracy @ FLOP cost(with
+router) / Price (with router)." With three seeds: one such line per seed.
+Both costs include the router's own calls and are stated as % of always strong alone. This replaces the 17 Dec format in the
+results tables (which showed the cost without the router, the router separately). The cost without the router stays in the data
+files for checking.
