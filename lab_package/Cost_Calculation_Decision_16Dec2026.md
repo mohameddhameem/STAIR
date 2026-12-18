@@ -170,3 +170,13 @@ Meetings: 12 noon Wednesday 23 December, at his office; he is available Wednesda
 Status after this reply: cost formulation confirmed; cost with router requested (already the reporting rule since 18 Dec 10:22).
 To answer: (1) one price = input and output price; (2) which rows in the slides are our method. Not addressed in his reply:
 whether normalized FLOPs stay as the comparison measure. The price-trained runs were treated as provisional until this reply.
+
+## Addendum 18 Dec 2026 18:06–18:08 — routing method and training recipes (Jonathan)
+
+"I think all training recipes should follow the routing method, but training recipes such as SFT, GRPO, etc can be different."
+"I think all are following routing method. What is RightRoute recipe?"
+Rule for slides and paper: RightRoute is the routing method (weak model first at every stage; a router keeps the result or
+escalates the stage; at most two executions per stage). Every training recipe follows it; recipes differ only in how the routers
+are trained. No recipe is called "the RightRoute recipe"; GRPO (Reward) is described as the recipe used for the main results.
+Known gap, stated to Jonathan: the HotpotQA trainers charge the route with both stages escalated as always strong alone in the
+reward (100 %), while the method and the reported cost count the weak executions too (108.6 % by FLOP, 119.7 % by price).
