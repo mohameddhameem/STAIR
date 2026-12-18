@@ -360,3 +360,15 @@ grpo_ret_qa_a1 — trainer v1.1, warm start from both SFT (label) routers, lr 1e
 kill baseline 0.6892; no prompt field (v1.1 predates the prompt option: the SFT router prompt). The registered settings of run 3
 match. Stated differences of run 3 from the 21 Oct run besides the price: trainer v1.8 in place of v1.1 (options added since, defaults
 unchanged), and no kill baseline (0.6892 is a FLOP-cost reward). GPU 19.5 GB used / 26.0 GB free. Not launched.
+
+**18 Dec 2026 12:29:13 — THE THREE PRICE TRAININGS LAUNCHED (lab, tmux `recipesprice`, lock /tmp/jonathan_recipesprice_18Dec.lock,
+log /mnt/hdd/jonathan/runs/config_b/recipesprice_18Dec_run.log).** Launched by Jonathan (his go); hashes as registered; 12:29
+SFT (label) + Reward, retrieval router: training start. He did not state a line-by-line read of the two trainer diffs and the
+queue script.
+
+**18 Dec 2026 12:40 — REGISTRATION (before the runs): held-out reads of the two label-started recipes trained with the price.**
+Store `recipes_price_test_store.py` (sha e56975b28d6c), one call per recipe (reward | grpo_warm), probabilities only, refuses a second
+run; SFT router prompt. Gates before any held-out question: grpo_warm = gate v2 (manifest: mean probability of weak retrieval
+within 0.002, mean route cost within 1.5 units); reward = each router reproduces its own val_scores.jsonl (saved in evaluation
+mode): mean|d| < 0.01, max|d| < 0.05, at most 2 decisions differing at 0.50. Readout `recipes_heldout_cost_18Dec.py` v1.1
+(sha eb20b7c6b42a) = v1.0 + two rows; 0.5 threshold; one read per router. Predictions: P2 and P3 of the 12:35 registration.

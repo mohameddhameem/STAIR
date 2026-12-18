@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# recipes_heldout_cost_18Dec.py — v1.0 DRAFT 2026-12-18 (for Jonathan's line-by-line validation)
+# recipes_heldout_cost_18Dec.py — v1.1 DRAFT 2026-12-18 (v1.0 + two rows: the label-started recipes trained with the price) (for Jonathan's line-by-line validation)
 # READ-ONLY readout of the HotpotQA training recipes on the HELD-OUT TEST (1,481 questions). No model, no GPU.
 # It reads the router probabilities stored at each recipe's own held-out read (test_scores/) and the stored outcomes
 # of the four routes (router_data_standard.jsonl), and reports every recipe at ONE fixed rule, the 0.5 threshold at
@@ -30,6 +30,8 @@ MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 RECIPES = [("SFT (label)", "ret_label", "qa_label", "sft"),
            ("SFT (label) + Reward", "ret_reward", "qa_reward", "sft"),
            ("SFT(Label) + GRPO(Reward)", "ret_grpo_a1", "qa_grpo_a1", "sft"),
+           ("SFT (label) + Reward, trained with the price", "ret_reward_price_s17", "qa_reward_price_s17", "sft"),
+           ("SFT(Label) + GRPO(Reward), trained with the price", "ret_grpo_a1_price_s17", "qa_grpo_a1_price_s17", "sft"),
            ("GRPO (Reward), trained with the FLOP cost", "ret_grpo_fresh_objective", "qa_grpo_fresh_objective", "reward"),
            ("GRPO (Reward), trained with the price", "ret_grpo_fresh_objective_price_s17", "qa_grpo_fresh_objective_price_s17", "reward")]
 PARAMS_B = {"rw": 7.0, "rs": 72.0, "qw": 3.0, "qs": 70.0, "router": 1.5}
