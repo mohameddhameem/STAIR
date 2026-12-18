@@ -333,3 +333,21 @@ Reading: trained with the price the router is 0.88 below always strong at 82.1 %
 FLOP cost it is 2.56 below at 68.9 % by price (54.8 % by FLOP). 75.89 is also the accuracy of the FLOP-trained router at its
 validation-chosen threshold (75.89 @ 69.7 by FLOP without router): on HotpotQA training with the price acts like moving the
 threshold toward more retrieval escalation. One seed. The derived validation correction of 12:10 (53.1 / 82.1) is consistent.
+
+**18 Dec 2026 12:35 — REGISTRATION (before launch): price training for the two recipes that start from labels.**
+Jonathan, 12:24: "Let's run experiments with price". Three trainings, one after the other, seed 17, queue script
+`recipes_price_queue_18Dec.sh` (sha 08ab7cfe0715), tmux, validation only:
+1. SFT (label) + Reward, retrieval router: `trainers/configb_reward_train_ret_price.py` (sha 2e85b7662f2f) = the trainer of
+   15 Oct + price block, four required --price-* options, default output folder, refuse-if-finished guard, manifest fields.
+2. SFT (label) + Reward, answering router: `trainers/configb_reward_train_qa_price.py` (sha e9c2bab71c2e), same changes.
+3. SFT(Label) + GRPO(Reward): `trainers/grpo_trainer_v18_price.py` (sha d048e94661d8, unchanged), started from the SFT (label)
+   routers: --epochs 3 --prompts standard --lam 0.10 --G 8 --seed 17. NOT confirmed against the 21 Oct run's manifest at
+   registration: the check prints that manifest so the settings can be compared before launch.
+Routing level: stage-level. Scoring in training: token F1 − 0.10 × route cost / always-strong cost, cost by price, training
+currency (run 3 also has the over-budget term; runs 1 and 2 have none, as on 15 Oct, although escalated retrieval → weak answer
+costs 107 % by price). Scoring reported: validation only; held-out reads follow, once per router, by registered scripts,
+0.5 threshold. Prices: Fireworks rates, 0.20 / 0.90 retrieval, 0.10 / 0.90 answering. The check refuses if the lab copies of the
+15 Oct trainers differ from the repository copies the price trainers were made from.
+Predictions: P1 all three print route costs 19.74 / 32.42 / 107.05 / 100. P2 on the held-out test at 0.5, each price-trained
+pair scores higher than its FLOP-trained pair (74.34, 74.27) and costs more by FLOP, as GRPO (Reward) did. P3 the three
+price-trained reward recipes land within 1 point of each other in accuracy (GRPO (Reward): 75.89).
