@@ -235,3 +235,17 @@ retrieval is 79.0 points of always strong by FLOP and 67.6 by price, so with the
 less and the router escalates more. The two runs are two operating points (more accuracy at more cost), not a better and a worse
 router; neither dominates on either cost measure. In the format of 18 Dec: 74.68 / 76.13 @ 49.3 / 68.3 (validation, without
 router, one seed). Not yet available: router cost; held-out test for the price-trained run.
+
+**18 Dec 2026 10:58 — REGISTRATION (before the run): router cost on HotpotQA, read-only.** Jonathan, 10:54: "We should have
+consistent cost. let's include router cost into HotpotQA now". `grpo_router_cost_18Dec.py` (sha 9cac8bad9562): counts the tokens
+of the two router calls of every validation question (retrieval; answering on the retrieval choice taken) with the router's
+tokenizer, prompts built by trainer v1.8's build_rows and router_prompts.assemble with the reward router prompt; routes from the
+saved scores (0.5 threshold). No model, no GPU, no held-out data. Router cost in the units of the stored stage costs:
+1.5 × tokens / 192 by FLOP (the stored costs are parameters × tokens / 192 − 2; checked: 72 × 2,176 / 192 − 2 = 814,
+7 × 2,176 / 192 − 2 = 77, 70 × 320 / 192 − 2 = 115, 3 × 320 / 192 − 2 = 3; the router is counted without the "− 2"), and
+× 5.3333 by price (0.10 / 1.5 against 0.90 / 72).
+KNOWN LIMIT, stated before the run: the stage costs use AgentTTS's fixed token counts per call (about 2,176 retrieval, 320
+answering) while the router's tokens are measured, so if the router's prompts are long its share will look large; the retrieval
+prompt itself was measured at 11,520 tokens earlier (against 2,048 stated by AgentTTS). The token basis is still not decided.
+Prediction: W1 the router reads between 1,000 and 4,000 tokens per question in total, adding 1 to 3.5 points by FLOP and 4.5 to
+18 points by price.
