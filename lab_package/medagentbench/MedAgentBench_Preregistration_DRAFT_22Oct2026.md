@@ -1681,3 +1681,19 @@ all AI 60.67 @ 46.2 / 60.1; AI → Human → AI 70.00 @ 44.9 / 69.7; AI → Huma
 S2 runs trained with the cost by price: price without router within 0.3 of 55.1 / 56.0 / 56.6 (all AI), 66.9 / 66.6 / 67.9
 (AI → Human → AI), 55.6 / 58.3 / 59.1 (AI → Human → Human). S3 for all AI and AI → Human → Human, the price with router is lower
 for the runs trained with the cost by price than for those trained with the cost by model size, and their FLOP cost is not lower.
+
+**18 Dec 2026 10:33–10:36 — RE-COSTING v2 OUTCOME (lab, read-only; run by Jonathan, who did not state a line-by-line read of the
+changes).** Dry run 10:33 clean (sha 202098328acf; always weak 23.0 % by FLOP / 52.6 % by price of always strong; always escalate
+123.0 / 152.6). Run 10:36: all 18 runs read, every per-instance check passed, output
+/mnt/hdd/jonathan/runs/mab/cost_tables_price_v2_18Dec (2,700 rows). Held-out test (150), exact match @ FLOP cost / price, both
+with router (stages with a choice), % of always strong, seeds 17 / 18 / 19, then the mean:
+- all AI, trained on FLOP cost: 60.67 @ 46.3 / 60.6; 60.67 @ 46.0 / 60.0; 60.67 @ 46.2 / 59.6; mean 60.67 @ 46.2 / 60.1.
+- all AI, trained on price: 60.67 @ 45.6 / 56.3; 60.67 @ 46.5 / 57.2; 60.67 @ 44.3 / 57.7; mean 60.67 @ 45.5 / 57.1.
+- AI → Human → AI, FLOP cost: 73.33 @ 45.4 / 70.5; 74.00 @ 46.4 / 68.0; 62.67 @ 42.9 / 70.4; mean 70.00 @ 44.9 / 69.6.
+- AI → Human → AI, price: 72.67 @ 43.6 / 68.8; 59.33 @ 35.7 / 68.3; 58.67 @ 42.3 / 69.8; mean 63.56 @ 40.5 / 69.0.
+- AI → Human → Human, FLOP cost: 74.67 @ 45.7 / 63.1; 74.67 @ 44.8 / 68.3; 74.00 @ 40.6 / 66.6; mean 74.45 @ 43.7 / 66.0.
+- AI → Human → Human, price: 74.67 @ 44.1 / 57.1; 74.67 @ 44.5 / 59.9; 73.33 @ 42.6 / 60.7; mean 74.22 @ 43.7 / 59.2.
+S1 HIT (all three means within 0.1). S2 not read (the price without router is in cost_tables.json, not in the pasted lines).
+S3 PARTLY: price with router is lower for the price-trained runs in both scenarios (57.1 vs 60.1; 59.2 vs 66.0), as predicted;
+"FLOP cost not lower" held for AI → Human → Human (43.7 vs 43.7) and MISSED for all AI (45.5 vs 46.2).
+Excel for checking: RightRoute_MedAgentBench_Cost_Table_18Dec2026.xlsx (Summary, Supporting, Notes).
