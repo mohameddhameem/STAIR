@@ -372,3 +372,13 @@ run; SFT router prompt. Gates before any held-out question: grpo_warm = gate v2 
 within 0.002, mean route cost within 1.5 units); reward = each router reproduces its own val_scores.jsonl (saved in evaluation
 mode): mean|d| < 0.01, max|d| < 0.05, at most 2 decisions differing at 0.50. Readout `recipes_heldout_cost_18Dec.py` v1.1
 (sha eb20b7c6b42a) = v1.0 + two rows; 0.5 threshold; one read per router. Predictions: P2 and P3 of the 12:35 registration.
+
+**18 Dec 2026 13:45 — REGISTRATION (before launch): queue after the price trainings.** Jonathan, 13:40: "I need to go out for a
+couple of hours. Can we put other experiments into the waiting list in the lab?" `after_recipes_queue_18Dec.sh` (sha 448da933d69c)
+orders registered scripts only, after tmux `recipesprice` ends: PART 1 HotpotQA — held-out stores "reward" and "grpo_warm"
+(gates as registered 12:40) and the readout v1.1, only if the trainings finished; PART 2 MedAgentBench — the twelve ablation
+runs registered 17 Dec (one router GRPO (Reward); two routers All-Paths (Reward); option A; cost by model size), preceded by
+that script's own check. DEVIATION, stated: the ablation check is judged by the queue (finished, and no refusal, skip, traceback
+or assertion in its output), not read by Claude and Jonathan before the launch; its full output is kept in
+/mnt/hdd/jonathan/runs/mab/ablations_17Dec_check.log and is read afterwards. Held-out reads in PART 1 and the ablation runs'
+held-out reads happen unattended; launching the queue is Jonathan's go for them.
