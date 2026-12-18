@@ -322,3 +322,14 @@ GATE v2 passed exactly: 1,110 validation questions, mean probability of weak ret
 638.3 (manifest 638.3). Against the saved scores, for information: mean|d| 0.00535, max|d| 0.06445, 9 decisions of 1,110 differ at
 0.50 — the size of the dropout noise in the saved validation scores (0.8 %). Wrote test_scores/ret_ and
 qa_grpo_fresh_objective_price_s17.jsonl (probabilities only; no outcome read). Readout pending.
+
+**18 Dec 2026 12:19 — HELD-OUT TEST READ OF THE GRPO (Reward) ROUTER TRAINED WITH THE PRICE (one read; readout sha ecb66f353de5).**
+Held-out test (1,481), 0.5 threshold: **75.89 @ 68.0 / 82.1** (accuracy @ FLOP cost / price, both with router; without router
+67.4 / 78.6; router 0.6 / 3.4, 771 tokens) | routes: weak retrieval → strong answer 47.1 %, strong → strong 52.9 %, no weak answers.
+Same table: trained with the FLOP cost 74.21 @ 54.8 / 68.9; always strong 76.77.
+U1 MISSED by 0.09 (75.89 against 75.0–75.8; validation 76.13, drop 0.24). U2 HIT (68.0; 82.1). U3 HIT (52.9 %).
+In the summary format: HotpotQA, RightRoute (GRPO (Reward)): 74.21 / 75.89 @ 54.8 / 82.1; always strong 76.77 / 76.77 @ 100 / 100.
+Reading: trained with the price the router is 0.88 below always strong at 82.1 % of its price (68.0 % by FLOP); trained with the
+FLOP cost it is 2.56 below at 68.9 % by price (54.8 % by FLOP). 75.89 is also the accuracy of the FLOP-trained router at its
+validation-chosen threshold (75.89 @ 69.7 by FLOP without router): on HotpotQA training with the price acts like moving the
+threshold toward more retrieval escalation. One seed. The derived validation correction of 12:10 (53.1 / 82.1) is consistent.
