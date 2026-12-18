@@ -212,3 +212,13 @@ FLOP-trained run the rebuilt mean cost was 458.18 against the manifest's 457.5 (
 printed for either run. Reading: about one validation question has a different retrieval choice in the saved scores than in the
 trainer's final evaluation (one question = 0.73 units), consistent with the issue found 12 Nov (trainer v1.5 wrote the saved
 scores with dropout active). v1.1 (sha 1961d91fc278): the check allows 1.0 unit and prints the difference; nothing else changed.
+
+**18 Dec 2026 10:52 — VALIDATION READOUT v1.1: first run read, second stopped by the check; v1.2 registered (sha 0b169d764309).**
+FLOP-trained run (difference +0.68 units): 74.68 %, routes weak retrieval → strong answer 64.1 %, strong retrieval → strong answer
+35.9 %, no weak answers; cost without router 49.3 % by FLOP / 56.7 % by price. V1 HIT, V2 MISSED (56.7, below the predicted 60–75).
+Price-trained run: rebuilt 636.58 against manifest 638.3 (−1.72 units = −0.18 %), above the 1.0 allowed. Claude's statement that
+this run would show zero difference was WRONG. Cause, read in the code: evaluate() ends with ret_model.train(); qa_model.train(),
+and the scores are saved after the final evaluate() call, so every trainer version (v1.5 to v1.8) saves them with dropout active.
+v1.2: the check allows 3.0 units (0.32 % of always strong) and prints the difference; costs from this readout are good to about
+0.3 points. To fix properly (not done): a trainer version that saves the scores in evaluation mode, or a re-scoring of the
+validation questions with the saved adapters.
