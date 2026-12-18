@@ -406,3 +406,17 @@ GRPO (Reward) 74.21 / 75.89 @ 54.8 / 82.1; always strong 76.77.
 P1 HIT. P2 HIT (both price-trained pairs score higher and cost more by FLOP than their FLOP-trained pairs: +0.20 at +1.6;
 +0.61 at +2.7). P3 MISSED: the three price-trained reward recipes span 1.35 points (74.54, 74.88, 75.89), not within 1.
 Reading: the price moves the label-started recipes little and the fresh-adapter GRPO (Reward) a lot (+1.68 at +13.2 by FLOP).
+
+**18 Dec 2026 18:15 — REGISTRATION (before launch): HotpotQA GRPO (Reward), seeds 18 and 19, both trainings.**
+Jonathan, 18:12: "Are there other experiments that we can put into the waiting list in the lab while I am away?"
+`grpo_seeds_queue_18Dec.sh` (sha abecf5b3684a): four trainings one after the other, after tmux `afterprice` (the MedAgentBench
+ablation runs) ends: price seed 18, FLOP seed 18, price seed 19, FLOP seed 19. Trainer v1.8 (sha d048e94661d8, unchanged);
+settings of the seed-17 runs: --from-scratch --epochs 6 --prompts objective --lam 0.10 --G 8; price runs add the four Fireworks
+prices. Each run: smoke, then a check of the printed cost (price: route costs 19.74 / 32.42 / 107.05 / 100; FLOP: cost by
+model size with always strong = 929), then training. Validation only; held-out reads later, once per router, by registered scripts.
+Routing level: stage-level. Scoring in training: token F1 − over-budget term − 0.10 × route cost / always-strong cost, training
+currency. Purpose: a mean of three seeds for the HotpotQA main row. Stated difference from seed 17, FLOP: that run was trained
+with trainer v1.5; these use v1.8 without price options (options added since, defaults unchanged).
+Predictions: S1 validation lenient accuracy within 1.5 points of seed 17 for each training (FLOP 74.68; price 76.13). S2 in both
+seeds the price-trained router has a lower mean probability of weak retrieval than the FLOP-trained one (seed 17: 0.43 against
+about 0.6). S3 in both seeds the price-trained router scores higher on validation than the FLOP-trained one.
