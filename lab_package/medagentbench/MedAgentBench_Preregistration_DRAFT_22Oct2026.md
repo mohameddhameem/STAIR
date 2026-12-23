@@ -1739,3 +1739,20 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - PREDICTIONS: control, full name in `name` on at least 28 of 30 (lower = the setup does not reproduce the stored run and the other variants cannot be read). Variant 1, family and given name on at least 20 of 30. Variant 2, family and given name on at least 25 of 30. Variant 3, the model still answers after one search on at least 20 of 30.
 - KNOWN LIMIT of variant 3: the stored reply of the record system ends with the harness's own sentence "Please call FINISH if you have got answers...", so a model that still stops may be following that sentence; variant 3 tests the question's sentence only.
 - LAB STATE at 12:16: GPU 19,644 MiB held by another user's job (running 15 h 50 min); none of ours. The launcher waits for 44,000 MiB free. HotpotQA seeds 18 and 19 queue of 18 Dec: finished ("13:43 HotpotQA seeds 18 and 19 finished"); held-out readout of the four routers not yet done.
+
+## Registration 23 Dec 2026 (16:06 SGT) — the method retrained with the cost by price per token, Together AI prices (NOT yet run)
+- Why: Jonathan, 23 Dec 16:01, after his meeting with Prof. Pan: "We agreed that we use the Together AI price for all 5 models… Now, let's retrain the router with Together AI prices." Prices given by him: router Qwen2.5-1.5B 0.10; weak Qwen2.5-7B 0.30; strong Qwen2.5-72B 1.20; weak Llama-3.2-3B 0.06; strong Llama-3.1-70B 0.88 (USD per million tokens, input = output). 16:03: results reported as accuracy @ token-price cost / FLOP cost, both as % of always strong. 16:05: routers trained by FLOP and trained by price are both kept, as an ablation; "Let's train the router first with prices."
+- Code, for Jonathan's line-by-line validation: `tworouter_method_price_together_23Dec.sh` (5d8b792207de) = `tworouter_method_price_17Dec.sh` (fef91b284220) with three changes only: the prices (0.30 / 1.20 in place of 0.20 / 0.90), the run names ("grpo_together" in place of "grpo_price"), the words "Together AI" in the status lines. Trainer v2.5 (596076c9c22c) and held-out read v2.4 (4cf24ae9c524) unchanged.
+- What changes in the reward: every cost of the weak model x (0.30 / 7) / (1.20 / 72) = 2.5714 (17 Dec: 2.2857); strong / weak price ratio 4.00 (17 Dec: 4.50; by model size 10.29). The router's own cost is not in the reward (as before).
+- Routing level: stage-level (weak model first at every stage; at most two executions per stage).
+- Scoring in training: exact match (--ruler em). Scoring reported: exact match; the read also prints lenient.
+- Runs: nine, as on 17 Dec. GRPO (Reward), two routers, 8 routes per instance, entropy 0.1, 40 epochs, seeds 17, 18, 19; rows: all AI; AI -> Human -> AI; AI -> Human -> Human (failure cost SGD 657 / 661, doctor SGD 4.67 / 7.58, failure price limited to 15 in training only, expected-failure reward).
+- Compared with: the nine runs of 17 Dec (same scenario and seed, prices 0.20 / 0.90), and the runs trained with the cost by model size (16 Dec).
+- The 17 Dec runs (run names "grpo_price") stay on disk, superseded for the result tables.
+- To do before the results are read into tables: the re-costing script with the Together AI prices (0.30 / 1.20 / 0.10) in place of Fireworks' (0.20 / 0.90 / 0.10).
+- Predictions (declared before the check):
+  - T1 (check, arithmetic): the printed factor is 2.5714 and the price ratio 4.00.
+  - T2: exact-match accuracy on the held-out test is within 2 points of the 17 Dec run of the same scenario and seed in at least 6 of the 9 runs.
+  - T3: all AI is 60.67 in at least 2 of the 3 seeds.
+  - T4: the doctor takes all 30 high-risk decisions with 0 failed AI decisions in at least 5 of the 6 runs with the doctor.
+  - T5: AI -> Human -> AI stays the unstable row: at least one of its three seeds is more than 5 points below the best seed (17 Dec: 72.67 / 59.33 / 58.67).
