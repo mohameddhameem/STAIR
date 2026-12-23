@@ -459,3 +459,20 @@ each training. Not launched: waits for Jonathan's go.
 Launched by Jonathan (his go, after the clean check and dry run). State at 21:11: waiting for tmux `together` (the nine MedAgentBench runs, launched
 16:35, themselves waiting for 9,000 MiB of GPU memory); GPU 37,240 MiB used by another user's two jobs, 8,207 free; no training started. Sessions:
 together, hotpottogether, task1 (diagnostic test, waiting for 44,000 MiB). He did not state a line-by-line read of the queue script.
+
+**23 Dec 2026 21:25 — REGISTRATION (before launch, NOT yet run): HotpotQA, the two label-started recipes retrained with the Together AI prices, seed 17.**
+Why: Jonathan, 21:20: "we should do all threes in terms of ablation study with different training recipes — 1. SFT (label) + Reward 2. SFT(Label) +
+GRPO(Reward) 3. GRPO (Reward), the recipe used for the main results". Recipe 3 is the queue registered at 21:06. Scope decided at 21:19: complete
+HotpotQA and MedAgentBench first; 2Wiki and GPAgentBench afterwards (the 2Wiki queue prepared tonight is not launched).
+`recipes_together_queue_23Dec.sh` (sha 16f6a3eb48ea) = `recipes_price_queue_18Dec.sh` (08ab7cfe0715) with five changes only: the four prices
+(0.30 / 1.20 / 0.06 / 0.88); the route costs each training must print (22.38 / 32.01 / 112.75 / 100); the run names (`reward_train_ret_together_s17`,
+`reward_train_qa_together_s17`, `grpo_ret_qa_a1_together_s17`); a wait for tmux `hotpottogether` (up to 72 hours) and the GPU wait lengthened to 48
+hours; the status words and its own session name (`recipestogether`). The three trainers unchanged: configb_reward_train_ret_price.py 2e85b7662f2f,
+configb_reward_train_qa_price.py e9c2bab71c2e, grpo_trainer_v18_price.py d048e94661d8.
+Settings as on 18 Dec: SFT (label) + Reward, retrieval router then answering router, each from the SFT (label) router; SFT(Label) + GRPO(Reward) from the
+SFT (label) routers, --epochs 3 --prompts standard --lam 0.10 --G 8 --seed 17. Validation only; held-out reads later, once per router.
+Routing level: stage-level. Scoring in training: token F1 − 0.10 × route cost / always-strong cost, cost by price (GRPO: also the over-budget term).
+Compared with: the same recipes trained with the 17 Dec prices (held-out: 74.54 and 74.88) and with the cost by model size (74.34 and 74.27).
+Predictions: X1 all three print route costs 22.38 / 32.01 / 112.75 / 100. X2 on the held-out test (read later), each of the two recipes is within 1
+point of its run trained with the 17 Dec prices. X3 as on 18 Dec, the price moves these label-started recipes less than it moves the fresh-adapter
+GRPO (Reward): the largest accuracy change among the two is smaller than the change of GRPO (Reward), seed 17.
