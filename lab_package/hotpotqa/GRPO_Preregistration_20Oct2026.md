@@ -482,3 +482,10 @@ GRPO (Reward): the largest accuracy change among the two is smaller than the cha
 two SFT (label) + Reward trainers, loaded without GPU, print factors 2.5714 / 1.0 / 1.2 / 0.7543 and route costs 22.38 / 32.01 / 112.75 / 100.0; compared
 runs' settings as on 18 Dec (3 epochs, seed 17, lambda 0.1, c_ss 929); no REFUSING line; the queue sees tmux `hotpottogether`. The pasted output ends in the
 GPU line; the "check done" line was not in the paste. Not launched: waits for Jonathan's go.
+
+**23 Dec 2026 21:22:15 — THE TWO LABEL-STARTED RECIPES WITH TOGETHER AI PRICES QUEUED (lab, tmux `recipestogether`, log
+/mnt/hdd/jonathan/runs/config_b/recipestogether_23Dec_run.log).** Launched by Jonathan (his go, after the clean check). First log lines: the four prices, the
+three trainer hashes as registered, lab and repository copies of the base trainers identical. Waiting for tmux `hotpottogether`. Waiting list at 21:24:
+`together` (MedAgentBench, nine runs, since 16:35) → `hotpottogether` (GRPO (Reward), seeds 17 to 19, since 21:10) → `recipestogether`; `task1` (diagnostic
+test) waits for 44,000 MiB. No training started: the GPU is held by another user's two jobs (37,240 MiB used, 8,207 free at 21:21). He did not state a
+line-by-line read of the queue script.
