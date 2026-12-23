@@ -1756,3 +1756,11 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
   - T3: all AI is 60.67 in at least 2 of the 3 seeds.
   - T4: the doctor takes all 30 high-risk decisions with 0 failed AI decisions in at least 5 of the 6 runs with the doctor.
   - T5: AI -> Human -> AI stays the unstable row: at least one of its three seeds is more than 5 points below the best seed (17 Dec: 72.67 / 59.33 / 58.67).
+
+## Check 23 Dec 2026, 16:08–16:13 (lab clock) — retraining with Together AI prices: clean
+- Hashes on the lab as registered: launcher 5d8b792207de, trainer 596076c9c22c, read 4cf24ae9c524.
+- T1 (arithmetic): HIT. Printed: "every cost of the weak model x 2.5714 (strong / weak price ratio 4.00; by model size 10.29) on 150 instances".
+- Nine CHECK lines, one per run, each with a bar and a read dry run without refusal: all AI +0.2975 (470 paths over 150 instances, high-risk 0); AI -> Human -> AI +0.2588 (590 paths, high-risk 30); AI -> Human -> Human +0.2619 (530 paths, high-risk 30); the same for seeds 17, 18, 19.
+- The lines "Round n — weak model: GET … 400 Client Error" in the expected-failure section are stored text of one training instance that contains the word "Error" and is shown by the check's filter; no program error, no Traceback, no assert.
+- GPU at 16:13: 20,222 MiB used (another user's job), 25,225 MiB free; each run waits for 9,000 MiB. The task-1 diagnostic test (tmux `task1`) is still waiting for 44,000 MiB.
+- Not launched: waits for Jonathan's go.
