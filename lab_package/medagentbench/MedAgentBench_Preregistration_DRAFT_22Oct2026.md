@@ -1764,3 +1764,7 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - The lines "Round n — weak model: GET … 400 Client Error" in the expected-failure section are stored text of one training instance that contains the word "Error" and is shown by the check's filter; no program error, no Traceback, no assert.
 - GPU at 16:13: 20,222 MiB used (another user's job), 25,225 MiB free; each run waits for 9,000 MiB. The task-1 diagnostic test (tmux `task1`) is still waiting for 44,000 MiB.
 - Not launched: waits for Jonathan's go.
+
+## Launch 23 Dec 2026, 16:35:17 (lab clock) — retraining with Together AI prices, nine runs
+- Launched by Jonathan in tmux session `together`; log `/mnt/hdd/jonathan/runs/mab/tworouter_method_price_together_23Dec_run.log`. First log line: "16:35 Together AI price runs run | --price-weak 0.30 --price-strong 1.20 | trainer sha 596076c9c22c | read sha 4cf24ae9c524 | beta 0.1".
+- State at 16:38: no run started yet. GPU 37,240 MiB used, 8,207 MiB free, already so at 16:34 (line of the task-1 log), that is before this launch; at 16:13 it was 20,222 used. Not ours: something else took about 17,000 MiB between 16:13 and 16:34. The first run waits for 9,000 MiB free (checked every 5 minutes, up to 12 hours).
