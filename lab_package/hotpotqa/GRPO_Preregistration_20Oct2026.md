@@ -476,3 +476,9 @@ Compared with: the same recipes trained with the 17 Dec prices (held-out: 74.54 
 Predictions: X1 all three print route costs 22.38 / 32.01 / 112.75 / 100. X2 on the held-out test (read later), each of the two recipes is within 1
 point of its run trained with the 17 Dec prices. X3 as on 18 Dec, the price moves these label-started recipes less than it moves the fresh-adapter
 GRPO (Reward): the largest accuracy change among the two is smaller than the change of GRPO (Reward), seed 17.
+
+**23 Dec 2026 21:21 — CHECK of the two label-started recipes with the Together AI prices (lab, run by Jonathan): clean.** Queue sha 16f6a3eb48ea; trainers
+2e85b7662f2f / e9c2bab71c2e / d048e94661d8 as registered; lab and repository copies of the base trainers identical (ret d4c6251d339b, qa bea7cf3271e2); the
+two SFT (label) + Reward trainers, loaded without GPU, print factors 2.5714 / 1.0 / 1.2 / 0.7543 and route costs 22.38 / 32.01 / 112.75 / 100.0; compared
+runs' settings as on 18 Dec (3 epochs, seed 17, lambda 0.1, c_ss 929); no REFUSING line; the queue sees tmux `hotpottogether`. The pasted output ends in the
+GPU line; the "check done" line was not in the paste. Not launched: waits for Jonathan's go.
