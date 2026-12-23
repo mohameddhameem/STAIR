@@ -447,3 +447,10 @@ they are not in this queue.
 Predictions: U1 every smoke prints route costs 22.38 / 32.01 / 112.75 / 100 (the script stops otherwise). U2 validation lenient accuracy of
 each seed is within 1.5 points of the 17 Dec-price run of the same seed. U3 the mean probability of weak retrieval is 0.43 or higher in at
 least 2 of the 3 seeds (retrieval escalation is relatively dearer: 112.75 against 107.05).
+
+**23 Dec 2026 21:08 — CHECK AND DRY RUN (lab, run by Jonathan): clean.** Queue sha e8139d81bc2d and trainer sha d048e94661d8 as registered; three
+run folders planned, none existing; no REFUSING line; the queue sees tmux `together` ("these runs would wait"). GPU 37,240 MiB used (another
+user's two jobs), 8,207 free. Dry run of trainer v1.8 with the four prices and the GPU hidden (CUDA_VISIBLE_DEVICES empty, 120 s limit, output
+in /tmp, removed): it printed factors 2.5714 / 1.0 / 1.2 / 0.7543 and route costs by price WW 22.38, WS 32.01, SW 112.75, SS 100.0 (by model
+size 8.61 / 20.99 / 96.23 / 100), the registered figures. A smoke with the GPU was not possible (16,000 MiB not free); the queue runs it before
+each training. Not launched: waits for Jonathan's go.
