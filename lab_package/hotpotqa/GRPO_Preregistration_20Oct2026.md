@@ -454,3 +454,8 @@ user's two jobs), 8,207 free. Dry run of trainer v1.8 with the four prices and t
 in /tmp, removed): it printed factors 2.5714 / 1.0 / 1.2 / 0.7543 and route costs by price WW 22.38, WS 32.01, SW 112.75, SS 100.0 (by model
 size 8.61 / 20.99 / 96.23 / 100), the registered figures. A smoke with the GPU was not possible (16,000 MiB not free); the queue runs it before
 each training. Not launched: waits for Jonathan's go.
+
+**23 Dec 2026 21:10:48 — HOTPOTQA TOGETHER AI PRICE RUNS QUEUED (lab, tmux `hotpottogether`, log /mnt/hdd/jonathan/runs/config_b/hotpottogether_23Dec_run.log).**
+Launched by Jonathan (his go, after the clean check and dry run). State at 21:11: waiting for tmux `together` (the nine MedAgentBench runs, launched
+16:35, themselves waiting for 9,000 MiB of GPU memory); GPU 37,240 MiB used by another user's two jobs, 8,207 free; no training started. Sessions:
+together, hotpottogether, task1 (diagnostic test, waiting for 44,000 MiB). He did not state a line-by-line read of the queue script.
