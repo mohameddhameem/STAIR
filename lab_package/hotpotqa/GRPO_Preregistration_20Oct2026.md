@@ -425,3 +425,25 @@ about 0.6). S3 in both seeds the price-trained router scores higher on validatio
 /mnt/hdd/jonathan/runs/config_b/hotpotseeds_18Dec_run.log).** Launched by Jonathan (his go); trainer sha as registered; four run
 folders planned (price s18, flop s18, price s19, flop s19); waiting for tmux `afterprice` (the ablation runs). He did not state a
 line-by-line read of the queue script.
+
+**23 Dec 2026 21:06 — REGISTRATION (before launch, NOT yet run): HotpotQA GRPO (Reward) retrained with the Together AI prices, seeds 17, 18, 19.**
+Why: Jonathan, 23 Dec 16:01, after his meeting with Prof. Pan: "We agreed that we use the Together AI price for all 5 models… Now, let's
+retrain the router with Together AI prices." 16:05: routers trained by FLOP and by price are both kept. 21:05: "I will be away tomorrow. Is it a
+good idea to add HotpotQA experiments into the waiting list in the lab?"
+`grpo_together_queue_23Dec.sh` (sha e8139d81bc2d) = `grpo_seeds_queue_18Dec.sh` (abecf5b3684a) with five changes only: the four prices
+(retrieval 0.30 / 1.20, answering 0.06 / 0.88; 18 Dec 0.20 / 0.90 / 0.10 / 0.90); the route costs the smoke must print; the runs (price,
+seeds 17, 18, 19); the run names (`grpo_ret_qa_fresh_ep6_objective_together_s<seed>`); the session waited for (`together`, the MedAgentBench
+runs) and the status words, with the two waits lengthened from 24 and 12 hours to 48. Trainer v1.8 (d048e94661d8) unchanged.
+Settings as on 17 and 18 Dec: --from-scratch --epochs 6 --prompts objective --lam 0.10 --G 8. Validation only; held-out reads later, once per router.
+Routing level: stage-level. Scoring in training: token F1 − over-budget term − 0.10 × route cost / always-strong cost, cost by price.
+Route cost, % of always strong, computed 23 Dec from the six stored stage costs (77, 814, 3, 115, 3, 115) with the trainer's formula (the same
+computation reproduces 19.74 / 32.42 / 107.05 for the 17 Dec prices): weak→weak 22.38; weak retrieval→strong answer 32.01; strong
+retrieval→weak answer 112.75; strong→strong 100. Factors on the stored costs: retrieval weak 2.5714, retrieval strong 1, answering weak 1.2,
+answering strong 0.7543. Strong ÷ weak price: retrieval 4.0 (17 Dec 4.5), answering 14.7 (17 Dec 9.0).
+Compared with: the runs trained with the 17 Dec prices (seed 17: validation 76.13 % at 68.5 % by price, mean probability of weak retrieval
+0.43) and the runs trained with the cost by model size.
+Not confirmed by Jonathan at registration: that the two other recipes (SFT (label) + Reward; SFT(Label) + GRPO(Reward)) are retrained too;
+they are not in this queue.
+Predictions: U1 every smoke prints route costs 22.38 / 32.01 / 112.75 / 100 (the script stops otherwise). U2 validation lenient accuracy of
+each seed is within 1.5 points of the 17 Dec-price run of the same seed. U3 the mean probability of weak retrieval is 0.43 or higher in at
+least 2 of the 3 seeds (retrieval escalation is relatively dearer: 112.75 against 107.05).
