@@ -49,8 +49,8 @@ def pct(a, b):
     return 100 * a / b if b else float("nan")
 
 
-DECLINE = re.compile(r"\\b(no (information|answer|data|mention)|not (specified|mentioned|available|applicable|provided|stated|found|given|enough)|"
-                     r"insufficient|unknown|cannot|can't|couldn't|could not|unable|unclear|none)\\b", re.I)   # = strong_abstains_2wiki_23Dec.py
+DECLINE = re.compile(r"\b(no (information|answer|data|mention)|not (specified|mentioned|available|applicable|provided|stated|found|given|enough)|"
+                     r"insufficient|unknown|cannot|can't|couldn't|could not|unable|unclear|none)\b", re.I)   # = strong_abstains_2wiki_23Dec.py
 GROUPS = ["1 yes / no question", "2 other model declines", "3 same words, rejected by the scorer", "4 near match", "5 partial overlap", "6 different answer"]
 
 
