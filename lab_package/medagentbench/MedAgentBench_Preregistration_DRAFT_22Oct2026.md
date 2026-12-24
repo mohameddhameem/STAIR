@@ -1784,3 +1784,8 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - First line: "17:05 Together AI price runs check | --price-weak 0.30 --price-strong 1.20 | trainer sha 596076c9c22c | read sha 4cf24ae9c524 | beta 0.1".
 - Nine CHECK lines, bars as on 23 Dec: all AI +0.2975, AI -> Human -> AI +0.2588, AI -> Human -> Human +0.2619, seeds 17, 18, 19. No SKIPPED line (no run folder exists). No Traceback. The eight "Round n ... Error in sending the GET request" lines are stored text of one training instance, as on 23 Dec.
 - Not launched: waits for Jonathan's go.
+
+## Launch 24 Dec 2026, 17:10 (lab clock) — relaunch of the nine Together AI price runs
+- Launched by Jonathan inside the existing tmux session `together` (`tmux respawn-window -k`); log `/mnt/hdd/jonathan/runs/mab/tworouter_method_price_together_24Dec_run.log`. First log line: "17:10 Together AI price runs run | --price-weak 0.30 --price-strong 1.20 | trainer sha 596076c9c22c | read sha 4cf24ae9c524 | beta 0.1".
+- Five seconds after: sessions `together`, `hotpottogether`, `recipestogether`, `task1` all present; three processes of the 24 Dec script, none of the 23 Dec script.
+- Each run waits up to 96 hours for 9,000 MiB of free GPU memory. GPU still held by the other user's two jobs (8,207 MiB free at 16:54).
