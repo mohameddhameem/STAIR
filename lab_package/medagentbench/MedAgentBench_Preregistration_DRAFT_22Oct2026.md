@@ -1778,3 +1778,9 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Launch plan: the new script replaces the waiting one inside the same tmux session `together` (`tmux respawn-window -k`), so that the session never disappears and the HotpotQA queue, which waits for that session to end, does not start early. Tested in the workspace with two dummy scripts (tmux 3.4): the old processes ended, the session stayed, other sessions were untouched, and the session ended when the new script finished.
 - OPEN: the HotpotQA GRPO (Reward) queue waits for the session `together` only until 25 Dec, 21:10 (48 hours from its launch) and then stops; the recipes queue would then go on alone. To decide after the other user's answer.
 - Three checks before the launch: hash, `check` mode (no GPU), and the guard (a run whose folder exists is skipped). Launch only on Jonathan's go.
+
+## Check 24 Dec 2026, 17:05 to 17:08 (lab clock) — relaunch of the nine Together AI price runs
+- Run by Jonathan: hash 88bcef5ad3cf as registered; the comparison with the 23 Dec script shows the two changed lines only ("seq 144" -> "seq 1152"; "12 hours" -> "96 hours").
+- First line: "17:05 Together AI price runs check | --price-weak 0.30 --price-strong 1.20 | trainer sha 596076c9c22c | read sha 4cf24ae9c524 | beta 0.1".
+- Nine CHECK lines, bars as on 23 Dec: all AI +0.2975, AI -> Human -> AI +0.2588, AI -> Human -> Human +0.2619, seeds 17, 18, 19. No SKIPPED line (no run folder exists). No Traceback. The eight "Round n ... Error in sending the GET request" lines are stored text of one training instance, as on 23 Dec.
+- Not launched: waits for Jonathan's go.
