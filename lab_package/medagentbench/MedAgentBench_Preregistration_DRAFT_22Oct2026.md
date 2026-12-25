@@ -1789,3 +1789,19 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Launched by Jonathan inside the existing tmux session `together` (`tmux respawn-window -k`); log `/mnt/hdd/jonathan/runs/mab/tworouter_method_price_together_24Dec_run.log`. First log line: "17:10 Together AI price runs run | --price-weak 0.30 --price-strong 1.20 | trainer sha 596076c9c22c | read sha 4cf24ae9c524 | beta 0.1".
 - Five seconds after: sessions `together`, `hotpottogether`, `recipestogether`, `task1` all present; three processes of the 24 Dec script, none of the 23 Dec script.
 - Each run waits up to 96 hours for 9,000 MiB of free GPU memory. GPU still held by the other user's two jobs (8,207 MiB free at 16:54).
+
+## OUTCOME 25 Dec 2026 — the nine Together AI price runs (relaunch of 24 Dec, 17:10); logs read by Jonathan 12:58 and 13:10
+- Timing (lab log): first run started 24 Dec 20:23, when the other user's two jobs had ended; all nine finished 25 Dec 01:59. Every smoke OK, every training exit=0.
+- Held-out test (150), one read per run, exact match | AI cost as the read prints it (% of always escalate) | first lookup weak / strong | high-risk decisions:
+  - all AI: s17 60.00 | 36.0 | 30 / 90; s18 60.67 | 36.5 | 30 / 90; s19 58.00 | 35.0 | 30 / 90.
+  - AI -> Human -> AI: s17 72.67 | 43.7 | 60 / 60 | doctor 30 of 30, failed AI 0; s18 54.67 | 45.0 | 75 / 45 | doctor 30 of 30, failed AI 0, VALIDATION BELOW ITS BAR; s19 44.67 | 42.8 | 120 / 0 | doctor 30 of 30, failed AI 0, VALIDATION BELOW ITS BAR.
+  - AI -> Human -> Human: s17 74.67 | 39.5 | 42 / 78; s18 74.67 | 35.1 | 31 / 89; s19 74.67 | 34.5 | 30 / 90; doctor 30 of 30 and failed AI 0 in all three.
+- The 17 Dec runs (Fireworks prices), same read, for comparison: all AI 60.67 / 60.67 / 60.67; AI -> Human -> AI 72.67 / 59.33 / 58.67 (s19 below its bar); AI -> Human -> Human 74.67 / 74.67 / 73.33.
+- PREDICTIONS of 23 Dec (16:06): T1 HIT (at the check). T2 (within 2 points of the 17 Dec run in at least 6 of 9) HIT, exactly 6 of 9: outside are all AI s19 (58.00 vs 60.67), AI -> Human -> AI s18 (54.67 vs 59.33) and s19 (44.67 vs 58.67). T3 (all AI 60.67 in at least 2 of 3 seeds) MISS: 60.00, 60.67, 58.00. T4 (doctor on all 30 high-risk decisions with 0 failed AI in at least 5 of 6) HIT, 6 of 6. T5 (AI -> Human -> AI unstable) HIT: one seed of three passes its bar.
+- These costs are the read's own figure. The two reported costs (Together AI token price and FLOP, with the router, % of always strong) come from the re-costing script below.
+
+## REGISTRATION 25 Dec 2026, 13:12 (SGT), before the run — re-costing script v3, read-only
+- Code, for Jonathan's line-by-line validation: `cost_tables_price_v3_DRAFT.py` (2525b2ed65d7) = v2.0 (202098328acf) with one change: PRICE = weak 0.30, strong 1.20, router 0.10 (Together AI) in place of 0.20 / 0.90 / 0.10; plus the version text and the header. No model, no GPU, no held-out read; refuses an existing output folder; refuses a run trained with other prices.
+- Runs to read: the nine trained with the FLOP cost (all AI of 15 Dec; the two rows with costs of 16 Dec), as on 18 Dec, and the nine Together AI price runs. The 17 Dec runs are not read (superseded).
+- The script prints "accuracy @ FLOP cost / price"; reported per Jonathan's decision of 23 Dec as accuracy @ token price cost / FLOP cost.
+- PREDICTIONS: V1 dry run: always weak = 23.0 % by FLOP (unchanged) and 59.2 % by price of always strong (18 Dec: 52.6; x 1.125), each within 0.2. V2 runs trained with the FLOP cost: accuracy and FLOP cost as on 18 Dec (means 60.67 @ 46.2; 70.00 @ 44.9; 74.45 @ 43.7, within 0.1); their price is higher than on 18 Dec in every scenario. V3 for all AI and AI -> Human -> Human, the price with router is lower for the Together-trained runs than for the FLOP-trained runs (means).
