@@ -1950,3 +1950,15 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Correct of 15, types 1 to 10: seed 17: 15, 12, 15, 15, 14, 9, 0, 15, 15, 1 = 111; seed 18: 1, 12, 15, 15, 14, 9, 0, 15, 15, 1 = 97. The whole difference is type 1 (find a patient): seed 18 passes the decision to the strong model on 15 of 15 and 1 is correct; seed 17 keeps the weak model on 14 of 15 and 15 are correct. Every other type has the same result in both seeds.
 - Training of seed 18: the doctor is at 12 of 12 from step 90 to step 440 at every evaluation (holds); validation reward 0.4 and exact 65 to 70 % from step 90 on, without swings; 36 to 42 of 48 low-risk decisions to the strong model throughout.
 - Reading (not tested): this is not the collapse seen without the penalty. The run is steady, but it settled on "strong model for the low-risk decision" for type 1 as well, where the strong model's search finds no patient (the example of follow-up 1). The training reward favours the weak model there (+0.640 against -2.078 with the penalty). The probabilities for type 1 in this run have not been read.
+
+## OUTCOME 26 Dec 2026 — the fifteen runs with the penalty of 2 points (queue finished 03:27; report read by Jonathan 07:38)
+- All fifteen: smoke OK, training exit=0, validation bar met, one held-out read each. In the nine runs with the doctor: doctor on 30 of 30 high-risk decisions, 0 failed AI decisions.
+- Held-out test (150), exact match, seeds 17 / 18 / 19 (without the penalty in brackets):
+  - AI -> Human -> AI, FLOP cost: 74.00 / 64.67 / 73.33, mean 70.67 (73.33 / 74.00 / 62.67, mean 70.00). Validation reward 0.4876 / 0.4069 / 0.4565; validation exact 78.33 / 70.00 / 73.33 %.
+  - AI -> Human -> Human, Together AI price: 74.67 / 74.67 / 74.67 (74.67 / 74.67 / 74.67). Validation exact 78.33 % in all three.
+  - AI -> Human -> Human, FLOP cost: 74.67 / 74.67 / 74.67 (74.67 / 74.67 / 74.00). Validation exact 78.33 % in all three.
+  - all AI, Together AI price: 60.67 / 60.67 / 60.67 (60.00 / 60.67 / 58.00). Validation reward 0.5086 and exact 65.00 % in all three.
+  - all AI, FLOP cost: 60.67 / 60.67 / 60.67 (60.67 / 60.67 / 60.67). Validation reward 0.5626 / 0.5626 / 0.563, exact 65.00 %.
+- AI -> Human -> AI with the Together AI price and the penalty (25 Dec): 74.00 / 74.00 / 74.00.
+- PREDICTIONS of 21:00: Y1 HIT (check). Y2 MISS: FLOP-trained AI -> Human -> AI, seed 18 has 64.67 % (type 1 passed to the strong model, 1 of 15; logged 25 Dec 23:43); seeds 17 and 19 have 74.00 and 73.33. Y3 HIT: six of six at 74.67 %, doctor 30 of 30, 0 failed AI decisions. Y4 HIT: six of six at 60.67 %. Y5 (costs): not yet computed.
+- With the penalty, 17 of the 18 runs of the table are at 60.67 (all AI), 73.33 to 74.00 (AI -> Human -> AI) or 74.67 (AI -> Human -> Human); the one exception is the FLOP-trained AI -> Human -> AI seed 18.
