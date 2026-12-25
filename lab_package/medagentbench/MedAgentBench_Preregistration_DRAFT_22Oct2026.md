@@ -1810,3 +1810,15 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Run by Jonathan: hash 2525b2ed65d7 as registered; the comparison with v2 shows the header, the version text and the one code line (PRICE). Dry run clean: prices {'weak': 0.3, 'strong': 1.2, 'router': 0.1}; references 293.3 / 1273.3 / 1566.6 units per instance as before; always weak 23.0 % by FLOP of always strong; by price 37.2 % of always escalate and always strong 62.8 %, that is 59.2 % of always strong. V1 HIT.
 - The 18 run names of the 18 Dec re-costing were listed; the nine without "price" in the name are the runs trained with the FLOP cost.
 - Not run yet: waits for Jonathan's go.
+
+## OUTCOME 25 Dec 2026, 13:18 (lab) — re-costing v3 (Together AI prices), run by Jonathan
+- All 18 runs read, every per-instance check passed; output /mnt/hdd/jonathan/runs/mab/cost_tables_price_v3_25Dec (2,700 rows). Jonathan did not state a line-by-line read of the changed line.
+- Held-out test (150), exact match @ Together AI token price / FLOP cost, both with router (stages with a choice), % of always strong; seeds 17 / 18 / 19, then the mean:
+  - all AI, trained with FLOP cost: 60.67 @ 63.3 / 46.3; 60.67 @ 62.6 / 46.0; 60.67 @ 62.1 / 46.2; mean 60.67 @ 62.7 / 46.2.
+  - all AI, trained with Together AI price: 60.00 @ 58.2 / 45.6; 60.67 @ 59.0 / 46.4; 58.00 @ 56.7 / 44.1; mean 59.56 @ 58.0 / 45.4.
+  - AI -> Human -> AI, FLOP cost: 73.33 @ 75.2 / 45.4; 74.00 @ 72.0 / 46.4; 62.67 @ 75.8 / 42.9; mean 70.00 @ 74.3 / 44.9.
+  - AI -> Human -> AI, Together AI price: 72.67 @ 71.2 / 44.7; 54.67 @ 73.1 / 43.2; 44.67 @ 69.4 / 30.3; mean 57.34 @ 71.2 / 39.4.
+  - AI -> Human -> Human, FLOP cost: 74.67 @ 66.2 / 45.7; 74.67 @ 72.7 / 44.8; 74.00 @ 71.5 / 40.6; mean 74.45 @ 70.1 / 43.7.
+  - AI -> Human -> Human, Together AI price: 74.67 @ 64.1 / 45.1; 74.67 @ 56.9 / 43.6; 74.67 @ 56.0 / 43.4; mean 74.67 @ 59.0 / 44.0.
+- PREDICTIONS: V1 HIT (check). V2 HIT: the FLOP-trained means are 60.67 @ 46.2, 70.00 @ 44.9, 74.45 @ 43.7 by FLOP as on 18 Dec, and their price is higher than on 18 Dec (62.7 / 74.3 / 70.1 against 60.1 / 69.6 / 66.0). V3 HIT: price lower for the Together-trained runs in all AI (58.0 vs 62.7) and AI -> Human -> Human (59.0 vs 70.1).
+- Excel for checking: RightRoute_MedAgentBench_Cost_Table_25Dec2026.xlsx (Summary, Supporting, Notes).
