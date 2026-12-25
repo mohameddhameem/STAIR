@@ -501,3 +501,4 @@ line-by-line read of the queue script.
 - SFT (label) + Reward, answering router: 18:28 to 19:58, exit=0 (it waited for GPU memory while the MedAgentBench stability runs trained); VALIDATION: expected reward 0.6269, AUC 0.7835.
 - SFT(Label) + GRPO(Reward): smoke OK at 20:00, training since then.
 - Held-out test not read for any router trained with Together AI prices.
+- 25 Dec 2026, 22:31 (lab; read by Jonathan 23:38): SFT(Label) + GRPO(Reward) with Together AI prices, seed 17: training 20:00 to 22:31, exit=0; VALIDATION (not held-out): lenient 74.95 %, mean cost 500.1, mean probability of weak retrieval 0.632, reward 0.6836. Queue line "recipes with Together AI prices finished". X2 for this recipe HIT (within 1 point of either 18 Dec figure, 74.54 and 74.88). All HotpotQA routers with Together AI prices are now trained: GRPO (Reward) seeds 17 / 18 / 19, SFT (label) + Reward (both routers), SFT(Label) + GRPO(Reward). Held-out test not read.

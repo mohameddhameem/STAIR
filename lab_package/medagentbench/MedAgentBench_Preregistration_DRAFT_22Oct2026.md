@@ -1940,3 +1940,8 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Launched by Jonathan in tmux session `rows`; log `/mnt/hdd/jonathan/runs/mab/tworouter_method_lowpen2_rows_25Dec_run.log`. First log line: "21:11 penalty-2 rows run | --price-weak 0.30 --price-strong 1.20 | trainer sha 5b0c9a500297 | read sha 4cf24ae9c524 | beta 0.1". A second session `rowsreport` waits for the end of the queue and saves the result lines to `lowpen2_rows_report.txt` (read-only).
 - GPU at launch: 30,118 MiB used, 15,329 MiB free (the other user's job and the HotpotQA SFT(Label) + GRPO(Reward) training).
 - Jonathan did not comment on the note that in all AI the penalty applies to every task type; the runs go ahead as checked.
+
+## State 25 Dec 2026, 23:38 (lab; read by Jonathan) — fifteen penalty-2 runs, first results
+- AI -> Human -> AI trained with the FLOP cost, penalty 2: s17 (21:13 to 22:25) validation reward 0.4876 (bar 0.3594, met), exact 78.33 %; HELD-OUT exact 74.00 %, lenient 74.67 %, doctor 30 of 30, failed AI 0. s18 (21:21 to 22:32) validation reward 0.4069 (bar met), exact 70.00 %, low-risk decisions to the strong model 42 of 48; HELD-OUT exact 64.67 %, lenient 65.33 %, first lookup weak 75 / strong 45, doctor 30 of 30, failed AI 0. s19 started 22:38 (it waited for GPU memory until the HotpotQA training ended).
+- Y2 (every seed at least 73.33 %): MISS already, seed 18 has 64.67 %. Whether the doctor escalation held during training in seed 18, and which task types lose the 14 instances, is not yet read.
+- AI -> Human -> Human with the Together AI price started 22:30 (s17) and 22:34 (s18). GPU 38,503 MiB used, 6,944 free.
