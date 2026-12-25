@@ -1962,3 +1962,16 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - AI -> Human -> AI with the Together AI price and the penalty (25 Dec): 74.00 / 74.00 / 74.00.
 - PREDICTIONS of 21:00: Y1 HIT (check). Y2 MISS: FLOP-trained AI -> Human -> AI, seed 18 has 64.67 % (type 1 passed to the strong model, 1 of 15; logged 25 Dec 23:43); seeds 17 and 19 have 74.00 and 73.33. Y3 HIT: six of six at 74.67 %, doctor 30 of 30, 0 failed AI decisions. Y4 HIT: six of six at 60.67 %. Y5 (costs): not yet computed.
 - With the penalty, 17 of the 18 runs of the table are at 60.67 (all AI), 73.33 to 74.00 (AI -> Human -> AI) or 74.67 (AI -> Human -> Human); the one exception is the FLOP-trained AI -> Human -> AI seed 18.
+
+## 26 Dec 2026, 07:51 (lab) — costs of the fifteen penalty-2 runs, and the FLOP-trained AI -> Human -> AI row (read-only, run by Jonathan)
+- Re-costing v3 (2525b2ed65d7), output /mnt/hdd/jonathan/runs/mab/cost_tables_price_v3_26Dec_lowpen2_rows (2,250 rows), every per-instance check passed. Held-out test, exact @ Together AI token price / FLOP cost, both with router, % of always strong; seeds 17 / 18 / 19, then the mean:
+  - all AI, Together AI price: 60.67 @ 60.5 / 47.2; 60.67 @ 60.5 / 47.2; 60.67 @ 59.5 / 47.0; mean 60.67 @ 60.2 / 47.1.
+  - all AI, FLOP cost: 60.67 @ 67.2 / 46.7; 60.67 @ 65.6 / 46.5; 60.67 @ 63.6 / 46.5; mean 60.67 @ 65.5 / 46.6.
+  - AI -> Human -> AI, FLOP cost: 74.00 @ 80.9 / 54.1; 64.67 @ 84.6 / 54.5; 73.33 @ 78.9 / 46.0; mean 70.67 @ 81.5 / 51.5.
+  - AI -> Human -> Human, Together AI price: 74.67 @ 64.1 / 45.1; 74.67 @ 60.2 / 44.8; 74.67 @ 58.2 / 45.6; mean 74.67 @ 60.8 / 45.2.
+  - AI -> Human -> Human, FLOP cost: 74.67 @ 69.3 / 45.5; 74.67 @ 77.6 / 49.1; 74.67 @ 78.2 / 50.1; mean 74.67 @ 75.0 / 48.2.
+  - (25 Dec) AI -> Human -> AI, Together AI price: mean 74.00 @ 77.2 / 48.4.
+- Y5 HIT: all AI with the price 60.2 (at most 64); AI -> Human -> Human with the price 60.8 (at most 65).
+- Token price with the penalty against without, means: all AI price 60.2 / 58.0; all AI FLOP 65.5 / 62.7; AI -> Human -> AI price 77.2 / 71.2; AI -> Human -> AI FLOP 81.5 / 74.3; AI -> Human -> Human price 60.8 / 59.0; AI -> Human -> Human FLOP 75.0 / 70.1.
+- FLOP-trained AI -> Human -> AI, seed 19 by task: 15, 12, 15, 15, 14, 9, 0, 15, 15, 0 = 110.
+- Type 1, probabilities at the decision after the weak lookup (keep weak / pass to strong): seed 17 0.998 / 0.002; seed 19 0.989 / 0.011; seed 18 0.005 / 0.995. Seed 18 is certain of the strong model, which is wrong there (1 of 15): it settled on that choice and did not leave it.
