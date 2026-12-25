@@ -1935,3 +1935,8 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Penalty table: referral (type 8), weak model -0.025 -> -2.025; strong model +0.925 and +0.622 unchanged, in both scenarios. Y1 HIT for the bars named and for the table.
 - NOTED: in all AI no instance is high-risk (there is no doctor and no failure cost), so the penalty applies to every task type there, the magnesium and potassium orders included. Magnesium (type 5), all AI: strong lookup + strong decision +0.506 -> +0.284; strong lookup + weak decision +0.483 -> -0.406; weak + weak -0.229 -> -2.229. The lead of the strong decision grows from 0.02 to 0.69, so the all AI router may use the strong model more on the magnesium decision. Potassium (type 9): every route is wrong, so every route falls by 2.
 - Not launched: waits for Jonathan's go.
+
+## Launch 25 Dec 2026, 21:11 (lab clock) — fifteen runs with the penalty of 2 points
+- Launched by Jonathan in tmux session `rows`; log `/mnt/hdd/jonathan/runs/mab/tworouter_method_lowpen2_rows_25Dec_run.log`. First log line: "21:11 penalty-2 rows run | --price-weak 0.30 --price-strong 1.20 | trainer sha 5b0c9a500297 | read sha 4cf24ae9c524 | beta 0.1". A second session `rowsreport` waits for the end of the queue and saves the result lines to `lowpen2_rows_report.txt` (read-only).
+- GPU at launch: 30,118 MiB used, 15,329 MiB free (the other user's job and the HotpotQA SFT(Label) + GRPO(Reward) training).
+- Jonathan did not comment on the note that in all AI the penalty applies to every task type; the runs go ahead as checked.
