@@ -1805,3 +1805,8 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - Runs to read: the nine trained with the FLOP cost (all AI of 15 Dec; the two rows with costs of 16 Dec), as on 18 Dec, and the nine Together AI price runs. The 17 Dec runs are not read (superseded).
 - The script prints "accuracy @ FLOP cost / price"; reported per Jonathan's decision of 23 Dec as accuracy @ token price cost / FLOP cost.
 - PREDICTIONS: V1 dry run: always weak = 23.0 % by FLOP (unchanged) and 59.2 % by price of always strong (18 Dec: 52.6; x 1.125), each within 0.2. V2 runs trained with the FLOP cost: accuracy and FLOP cost as on 18 Dec (means 60.67 @ 46.2; 70.00 @ 44.9; 74.45 @ 43.7, within 0.1); their price is higher than on 18 Dec in every scenario. V3 for all AI and AI -> Human -> Human, the price with router is lower for the Together-trained runs than for the FLOP-trained runs (means).
+
+## Check 25 Dec 2026, 13:15 (lab) — re-costing script v3
+- Run by Jonathan: hash 2525b2ed65d7 as registered; the comparison with v2 shows the header, the version text and the one code line (PRICE). Dry run clean: prices {'weak': 0.3, 'strong': 1.2, 'router': 0.1}; references 293.3 / 1273.3 / 1566.6 units per instance as before; always weak 23.0 % by FLOP of always strong; by price 37.2 % of always escalate and always strong 62.8 %, that is 59.2 % of always strong. V1 HIT.
+- The 18 run names of the 18 Dec re-costing were listed; the nine without "price" in the name are the runs trained with the FLOP cost.
+- Not run yet: waits for Jonathan's go.
