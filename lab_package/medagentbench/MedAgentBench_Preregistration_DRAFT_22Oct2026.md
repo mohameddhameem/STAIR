@@ -1888,3 +1888,13 @@ HotpotQA seeds queue: started 22:04 after the ablation runs ended; price seed 18
 - For comparison, the 24 Dec runs without the penalty at steps 110 to 200: low-risk to strong about 12 (6 to 24), exact about 50 %.
 - X3 (at the first evaluation at or after step 150, at least 20 of 48 low-risk decisions to the strong model in at least 2 of 3 seeds), penalty 2: seed 17 31, seed 18 33: HIT. Seed 19 not there yet.
 - Not yet shown: whether the doctor escalation holds to step 440 (the 24 Dec collapses began at steps 160 to 240; seeds 18 and 19 have not passed that range).
+
+## OUTCOME 25 Dec 2026, 16:16 (lab) — candidate C, penalty 2 (AI -> Human -> AI, Together AI prices), seeds 17 / 18 / 19
+- Timing: s17 14:21 to 15:36, s18 14:28 to 15:46, s19 14:40 to 15:58; every training exit=0.
+- Validation (60), kept router: reward 0.4467 / 0.4331 / 0.4221 (bar 0.2588, BAR_MET in all three); exact 78.33 % in all three; AI cost 48.2 / 49.9 / 51.2 %; low-risk decisions to the strong model 32 / 33 / 36 of 48; high-risk: doctor 12 of 12, failed AI 0.
+- HOLDS (registered definition): the doctor is at 12 of 12 at every evaluation from the first one with 12 (step 60 / 80 / 130) to step 440, in all three seeds: 3 of 3.
+- Held-out test (150), one read per run: exact 74.00 % (111 of 150) in all three seeds; lenient 74.67 %; AI cost as the read prints it 44.8 / 47.7 / 50.0 % of always escalate; first lookup weak / strong 60 / 60, 76 / 44, 75 / 45; doctor on 30 of 30 high-risk decisions, 0 failed AI decisions, in all three; reports after an order 32 / 36 / 39 (all weak).
+- For comparison, the same scenario without the penalty: Together AI price 72.67 / 54.67 / 44.67 (mean 57.34); FLOP cost 73.33 / 74.00 / 62.67 (mean 70.00).
+- PREDICTIONS of 14:14: X2 penalty 2 HIT (holds in 3 of 3). X3 penalty 2 HIT (low-risk decisions to the strong model at step 150: 31, 33, 14; two of three at 20 or more). X4 HIT for the three runs (validation exact 78.33 %; 111 of 150). X5 HIT (doctor 30 of 30, 0 failed AI decisions, three of three).
+- Still noisy: between evaluations the validation exact moves between 50 and 78 % in the last 100 steps (seed 18: 55, 73, 55, 73, 73, 50, 50); the result is the router kept at the best validation reward, as registered.
+- Next, read-only: re-costing with v3 (2525b2ed65d7) of the three runs into a new folder, and the by-task table. PREDICTION before that run: token price with router 70 to 77 % and FLOP cost with router 44 to 50 % of always strong, each seed.
