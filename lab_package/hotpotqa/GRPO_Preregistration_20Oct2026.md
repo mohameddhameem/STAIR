@@ -495,3 +495,9 @@ line-by-line read of the queue script.
 - VALIDATION (not held-out), lenient accuracy | mean cost | mean probability of weak retrieval | reward: seed 17 75.68 % | 597.3 | 0.4523 | 0.6792; seed 18 75.68 % | 608.3 | 0.4348 | 0.6776; seed 19 76.22 % | 644.7 | 0.3908 | 0.6787.
 - PREDICTIONS of 23 Dec (21:06): U1 route costs HIT (at the check). U2 (validation within 1.5 points of the 17 Dec-price run of the same seed): seed 17 HIT (75.68 against 76.13); seeds 18 and 19 not judged here (their 17 Dec figures are not in this log entry). U3 (mean probability of weak retrieval at least 0.43 in at least 2 of 3 seeds) HIT: 0.4523 and 0.4348; seed 19 0.3908.
 - Held-out test not read yet. The queue of the two label-started recipes took over at 13:47 ("SFT (label) + Reward, ret router: training start").
+
+## 25 Dec 2026, 20:56 (lab) — the two label-started recipes with Together AI prices (queue `recipes_together_queue_23Dec.sh`), state read by Jonathan
+- SFT (label) + Reward, retrieval router: 13:47 to 14:38, exit=0; VALIDATION (not held-out): expected reward 0.7202, agreement with labels (AUC) 0.8683.
+- SFT (label) + Reward, answering router: 18:28 to 19:58, exit=0 (it waited for GPU memory while the MedAgentBench stability runs trained); VALIDATION: expected reward 0.6269, AUC 0.7835.
+- SFT(Label) + GRPO(Reward): smoke OK at 20:00, training since then.
+- Held-out test not read for any router trained with Together AI prices.
