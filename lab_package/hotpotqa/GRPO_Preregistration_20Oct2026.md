@@ -489,3 +489,9 @@ three trainer hashes as registered, lab and repository copies of the base traine
 `together` (MedAgentBench, nine runs, since 16:35) → `hotpottogether` (GRPO (Reward), seeds 17 to 19, since 21:10) → `recipestogether`; `task1` (diagnostic
 test) waits for 44,000 MiB. No training started: the GPU is held by another user's two jobs (37,240 MiB used, 8,207 free at 21:21). He did not state a
 line-by-line read of the queue script.
+
+## OUTCOME 25 Dec 2026 — GRPO (Reward) retrained with Together AI prices, seeds 17 / 18 / 19 (queue `grpo_together_queue_23Dec.sh`; lab log read by Jonathan 12:58 and 14:20)
+- Timing: the queue started 25 Dec 02:00, when the MedAgentBench session had ended; seed 17 trained 02:03 to 05:55, seed 18 05:58 to 09:51, seed 19 09:54 to 13:47; every smoke OK and every training exit=0.
+- VALIDATION (not held-out), lenient accuracy | mean cost | mean probability of weak retrieval | reward: seed 17 75.68 % | 597.3 | 0.4523 | 0.6792; seed 18 75.68 % | 608.3 | 0.4348 | 0.6776; seed 19 76.22 % | 644.7 | 0.3908 | 0.6787.
+- PREDICTIONS of 23 Dec (21:06): U1 route costs HIT (at the check). U2 (validation within 1.5 points of the 17 Dec-price run of the same seed): seed 17 HIT (75.68 against 76.13); seeds 18 and 19 not judged here (their 17 Dec figures are not in this log entry). U3 (mean probability of weak retrieval at least 0.43 in at least 2 of 3 seeds) HIT: 0.4523 and 0.4348; seed 19 0.3908.
+- Held-out test not read yet. The queue of the two label-started recipes took over at 13:47 ("SFT (label) + Reward, ret router: training start").
