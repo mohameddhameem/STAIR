@@ -2016,3 +2016,12 @@ Reading (Claude; not yet discussed): accuracy is the same within one instance of
 - All AI, FLOP cost: 60.67 @ 61.6 / 45.8; 60.67 @ 62.6 / 46.0; 60.67 @ 62.6 / 46.0; mean 60.67 @ 62.3 / 45.9 (60.67 @ 65.5 / 46.6).
 Two routers, AI → Human → Human, validation reward (manifests): Together AI price 0.4589 / 0.4699 / 0.4519, mean 0.4602; FLOP cost 0.5036 / 0.4974 / 0.4957, mean 0.4989.
 VALIDATION REWARD, one router against two routers, means of three seeds: AI → Human → AI price 0.4730 / 0.4340; FLOP 0.5096 / 0.4503; AI → Human → Human price 0.4731 / 0.4602; FLOP 0.5109 / 0.4989; all AI price 0.5086 / 0.5086; FLOP 0.5629 / 0.5627. One router is higher in the four rows with the doctor and equal in the two all AI rows. By the rule (number of routers chosen on validation reward) the choice is ONE router; not yet confirmed by Jonathan.
+
+**27 Dec 2026 08:08 — VALIDATION figures of the 36 runs (manifests, read by Jonathan on the lab) and his direction on the number of routers.**
+Validation (60 instances), exact match and AI cost as stored (% of always escalate, in each run's training cost), seeds 17 / 18 / 19:
+- AI → Human → AI, Together AI price: one router 78.33 ×3, cost 37.1 / 38.4 / 38.0 (mean 37.8); two routers 78.33 ×3, cost 48.2 / 49.9 / 51.2 (mean 49.8).
+- AI → Human → AI, FLOP cost: one router 78.33 ×3, cost 40.7 / 39.5 / 39.7 (40.0); two routers 78.33 / 70.00 / 73.33, cost 45.1 / 45.5 / 38.1 (42.9).
+- AI → Human → Human, Together AI price: one router 78.33 ×3, cost 36.3 ×3; two routers 78.33 ×3, cost 44.2 / 41.9 / 38.4 (41.5).
+- AI → Human → Human, FLOP cost: one router 78.33 ×3, cost 39.4 / 39.4 / 39.0 (39.3); two routers 78.33 ×3, cost 40.6 / 41.1 / 42.3 (41.3).
+- All AI, Together AI price: 65.00 ×3 and cost 38.8 ×3 for both. All AI, FLOP cost: 65.00 ×3 for both; cost one router 40.4 / 41.3 / 41.3 (41.0), two routers 41.9 / 41.9 / 40.9 (41.6).
+Jonathan, 08:01: "I think we can use two routers for main rather than one router because two routers performance is little better than one router" (from the held-out figures; 08:06: "I used results based on held-out because I don't have numbers from validation"); 08:07, on the validation figures: "There is no difference between One router and Two routers for Together AI price" (true for accuracy; the reward and the cost differ, above); 08:08: "I think we can decide one router or two router after GPAgentBench result." State: the number of routers on MedAgentBench is NOT decided; both variants are reported until GPAgentBench is run with both.
