@@ -1,0 +1,349 @@
+################ hotpotqa/trainers/grpo_trainer_v18_price.py (d048e94661d8)  ->  hotpotqa/trainers/grpo_trainer_v19_budget.py (24ef27534dbe)
+87c87,100
+< VERSION = "grpo_trainer v1.8 2026-12-17 (v1.7 + route costs by token price, options --price-*; without them identical to v1.7)"
+---
+> VERSION = "grpo_trainer v1.9 2027-01-01 (v1.8 + options --charge-weak-attempts and --average-budget; without them the training is identical to v1.8)"
+> # v1.9 (1 Jan 2027, decided by Jonathan):
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results.
+> #                           v1.8 charged it as always strong (the two strong runs only). The other three routes are unchanged.
+> #   --average-budget        the over-budget penalty is on the AVERAGE cost, not on each question. The per-question term
+> #                           max(0, route cost / always-strong cost - 1) is removed from the reward. In its place:
+> #                           training: after each update step (ACCUM questions x G sampled routes) the average cost of the
+> #                             routes sampled in that step is compared with always strong; if it is above, every sampled
+> #                             route of the NEXT step is charged its full cost (route cost / always-strong cost) on top of
+> #                             the cost weight; if it is at or below, nothing is added.
+> #                           validation (choice of the checkpoint): objective = mean reward - max(0, mean cost / always-strong cost - 1).
+> #   also: the validation scores are written with the routers in evaluation mode (the fix the 2Wiki trainers have since 12 Nov).
+> AVG_BUDGET = False   # v1.9: set in main() from --average-budget, before build_rows() is called
+154c167,169
+<                 rprime[rc + qc] = tokenF1(delivered, golds) - max(0.0, PATH[(rc, qc)] / C_SS - 1.0) - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA); over-budget guard is 0 on all four K = 1 paths
+---
+>                 over = 0.0 if AVG_BUDGET else max(0.0, PATH[(rc, qc)] / C_SS - 1.0)   # v1.9: with --average-budget there is no per-question over-budget term
+>                 rprime[rc + qc] = tokenF1(delivered, golds) - over - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA)
+>                 rprime[rc + qc + "_cost"] = PATH[(rc, qc)] / C_SS   # v1.9: route cost as a fraction of always strong
+177a193,196
+>     ap.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts",
+>                     help="v1.9: charge the route strong retrieval -> strong answer with its two weak attempts too")
+>     ap.add_argument("--average-budget", action="store_true", dest="average_budget",
+>                     help="v1.9: over-budget penalty on the average cost (training step, validation), not per question")
+179a199
+>     global AVG_BUDGET; AVG_BUDGET = a.average_budget   # v1.9
+215a236,243
+>     if a.charge_weak_attempts:   # v1.9: the one route whose cost changes
+>         _k = COST_CONSTANTS
+>         _f = f if given else {"ret_weak": 1.0, "ret_strong": 1.0, "qa_weak": 1.0, "qa_strong": 1.0}
+>         PATH[("S", "S")] = (_k["COST_RET_W"] * _f["ret_weak"] + _k["COST_RET_S"] * _f["ret_strong"]
+>                             + _k["COST_QA_W_GIVEN_S"] * _f["qa_weak"] + _k["COST_QA_S_GIVEN_S"] * _f["qa_strong"])
+>     ROUTE_PCT = {PATHKEY[k]: round(100 * PATH[k] / C_SS, 2) for k in PATH}   # v1.9: the route costs the training uses
+>     print(json.dumps({"ROUTE_COSTS_USED": ROUTE_PCT, "charge_weak_attempts": a.charge_weak_attempts,
+>                       "average_budget": a.average_budget}), flush=True)
+307a336
+>         pen = max(0.0, tot_cost / n / C_SS - 1.0) if AVG_BUDGET else 0.0   # v1.9: over-budget penalty on the AVERAGE validation cost
+311c340,343
+<                 "mean_ret_pW": round(sum(pws) / len(pws), 4)}
+---
+>                 "mean_ret_pW": round(sum(pws) / len(pws), 4),
+>                 "val_cost_pct": round(100 * tot_cost / n / C_SS, 2),      # v1.9
+>                 "val_budget_penalty": round(pen, 4),                       # v1.9
+>                 "val_objective": round(tot_r / n - pen, 4)}                # v1.9: what the checkpoint is chosen on (= val_meanR_delivered without --average-budget)
+318a351
+>     over_budget, step_costs, n_over = 0.0, [], 0   # v1.9: 1.0 while the previous step's average sampled cost was above always strong
+336c369,370
+<                 draws.append((rc, qc, r["rp"][rc + qc]))
+---
+>                 draws.append((rc, qc, r["rp"][rc + qc] - over_budget * r["rp"][rc + qc + "_cost"]))   # v1.9: full cost charged while over budget
+>                 step_costs.append(r["rp"][rc + qc + "_cost"])
+363a398,401
+>                 if AVG_BUDGET and step_costs:   # v1.9: this step's average sampled cost decides the penalty of the next step
+>                     over_budget = 1.0 if sum(step_costs) / len(step_costs) > 1.0 else 0.0
+>                     n_over += int(over_budget)
+>                 step_costs = []
+369a408
+>                             "over_budget_steps": n_over,   # v1.9
+373,374c412,413
+<                     if ev["val_meanR_delivered"] > best_obj:   # checkpoint by THE OBJECTIVE
+<                         best_obj = ev["val_meanR_delivered"]
+---
+>                     if ev["val_objective"] > best_obj:   # checkpoint by THE OBJECTIVE (v1.9: with the average-budget penalty when that option is on)
+>                         best_obj = ev["val_objective"]
+397a437
+>     ret_model.eval(); qa_model.eval()   # v1.9 (fix of 12 Nov on 2Wiki, now here): evaluate() leaves the models in training mode; the scores must be written in evaluation mode
+412c452
+<                               f"delivered answer (tokenF1 - max(0, C_path/C_SS - 1) - {LAM}*C_path/C_SS), MEAN-BASELINE "
+---
+>                               f"delivered answer (tokenF1 - {'[over-budget penalty on the AVERAGE cost]' if a.average_budget else 'max(0, C_path/C_SS - 1)'} - {LAM}*C_path/C_SS), MEAN-BASELINE "
+421c461
+<                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": "max(0, C_path/C_SS - 1)", "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+---
+>                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": ("average cost: training step (ACCUM x G sampled routes, applied to the next step), validation objective" if a.average_budget else "max(0, C_path/C_SS - 1)"), "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+423a464,465
+>                 "charge_weak_attempts": a.charge_weak_attempts, "average_budget": a.average_budget,   # v1.9
+>                 "route_cost_pct_of_always_strong_used": ROUTE_PCT, "over_budget_steps": n_over, "steps": step,   # v1.9
+
+################ twowiki/grpo_trainer_v18_2w_price.py (e6828ac8b139)  ->  twowiki/grpo_trainer_v19_2w_budget.py (e99efcc2685a)
+87c87,94
+< VERSION = "grpo_trainer v1.8-2W 2026-12-23 (v1.8 byte-identical except the lines marked # 2W, the same lines as v1.5-2W; eval-mode val dump FIX 12 Nov)"
+---
+> VERSION = "grpo_trainer v1.9-2W 2027-01-01 (v1.8-2W + options --charge-weak-attempts and --average-budget; without them the training is identical to v1.8-2W)"
+> # v1.9 (1 Jan 2027, decided by Jonathan), the same changes as the HotpotQA trainer grpo_trainer_v19_budget.py:
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results.
+> #   --average-budget        the over-budget penalty is on the AVERAGE cost, not on each question: training, the average cost of
+> #                           the routes sampled in one update step decides whether the NEXT step's routes are charged their full
+> #                           cost; validation (choice of the checkpoint), objective = mean reward - max(0, mean cost / always strong - 1).
+> AVG_BUDGET = False   # v1.9: set in main() from --average-budget, before build_rows() is called
+154c161,163
+<                 rprime[rc + qc] = tokenF1(delivered, golds) - max(0.0, PATH[(rc, qc)] / C_SS - 1.0) - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA); over-budget guard is 0 on all four K = 1 paths
+---
+>                 over = 0.0 if AVG_BUDGET else max(0.0, PATH[(rc, qc)] / C_SS - 1.0)   # v1.9: with --average-budget there is no per-question over-budget term
+>                 rprime[rc + qc] = tokenF1(delivered, golds) - over - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA)
+>                 rprime[rc + qc + "_cost"] = PATH[(rc, qc)] / C_SS   # v1.9: route cost as a fraction of always strong
+177a187,190
+>     ap.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts",
+>                     help="v1.9: charge the route strong retrieval -> strong answer with its two weak attempts too")
+>     ap.add_argument("--average-budget", action="store_true", dest="average_budget",
+>                     help="v1.9: over-budget penalty on the average cost (training step, validation), not per question")
+178a192
+>     global AVG_BUDGET; AVG_BUDGET = a.average_budget   # v1.9
+215a230,237
+>     if a.charge_weak_attempts:   # v1.9: the one route whose cost changes
+>         _k = COST_CONSTANTS
+>         _f = f if given else {"ret_weak": 1.0, "ret_strong": 1.0, "qa_weak": 1.0, "qa_strong": 1.0}
+>         PATH[("S", "S")] = (_k["COST_RET_W"] * _f["ret_weak"] + _k["COST_RET_S"] * _f["ret_strong"]
+>                             + _k["COST_QA_W_GIVEN_S"] * _f["qa_weak"] + _k["COST_QA_S_GIVEN_S"] * _f["qa_strong"])
+>     ROUTE_PCT = {PATHKEY[k]: round(100 * PATH[k] / C_SS, 2) for k in PATH}   # v1.9: the route costs the training uses
+>     print(json.dumps({"ROUTE_COSTS_USED": ROUTE_PCT, "charge_weak_attempts": a.charge_weak_attempts,
+>                       "average_budget": a.average_budget}), flush=True)
+311a334
+>         pen = max(0.0, tot_cost / n / C_SS - 1.0) if AVG_BUDGET else 0.0   # v1.9: over-budget penalty on the AVERAGE validation cost
+315c338,341
+<                 "mean_ret_pW": round(sum(pws) / len(pws), 4)}
+---
+>                 "mean_ret_pW": round(sum(pws) / len(pws), 4),
+>                 "val_cost_pct": round(100 * tot_cost / n / C_SS, 2),      # v1.9
+>                 "val_budget_penalty": round(pen, 4),                       # v1.9
+>                 "val_objective": round(tot_r / n - pen, 4)}                # v1.9: what the checkpoint is chosen on (= val_meanR_delivered without --average-budget)
+322a349
+>     over_budget, step_costs, n_over = 0.0, [], 0   # v1.9: 1.0 while the previous step's average sampled cost was above always strong
+340c367,368
+<                 draws.append((rc, qc, r["rp"][rc + qc]))
+---
+>                 draws.append((rc, qc, r["rp"][rc + qc] - over_budget * r["rp"][rc + qc + "_cost"]))   # v1.9: full cost charged while over budget
+>                 step_costs.append(r["rp"][rc + qc + "_cost"])
+367a396,399
+>                 if AVG_BUDGET and step_costs:   # v1.9: this step's average sampled cost decides the penalty of the next step
+>                     over_budget = 1.0 if sum(step_costs) / len(step_costs) > 1.0 else 0.0
+>                     n_over += int(over_budget)
+>                 step_costs = []
+373a406
+>                             "over_budget_steps": n_over,   # v1.9
+377,378c410,411
+<                     if ev["val_meanR_delivered"] > best_obj:   # checkpoint by THE OBJECTIVE
+<                         best_obj = ev["val_meanR_delivered"]
+---
+>                     if ev["val_objective"] > best_obj:   # checkpoint by THE OBJECTIVE (v1.9: with the average-budget penalty when that option is on)
+>                         best_obj = ev["val_objective"]
+417c450
+<                               f"delivered answer (tokenF1 - max(0, C_path/C_SS - 1) - {LAM}*C_path/C_SS), MEAN-BASELINE "
+---
+>                               f"delivered answer (tokenF1 - {'[over-budget penalty on the AVERAGE cost]' if a.average_budget else 'max(0, C_path/C_SS - 1)'} - {LAM}*C_path/C_SS), MEAN-BASELINE "
+426c459
+<                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": "max(0, C_path/C_SS - 1)", "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+---
+>                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": ("average cost: training step (ACCUM x G sampled routes, applied to the next step), validation objective" if a.average_budget else "max(0, C_path/C_SS - 1)"), "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+428a462,463
+>                 "charge_weak_attempts": a.charge_weak_attempts, "average_budget": a.average_budget,   # v1.9
+>                 "route_cost_pct_of_always_strong_used": ROUTE_PCT, "over_budget_steps": n_over, "steps": step,   # v1.9
+
+################ twowiki/grpo_trainer_v18_2w_price_warm.py (30fbf9a44cb2)  ->  twowiki/grpo_trainer_v19_2w_budget_warm.py (be8ac8cfacbf)
+92c92,99
+< VERSION = "grpo_trainer v1.8-2W-warm 2026-12-26 (v1.8-2W byte-identical except the lines marked # WARM, the same lines as v1.5-2W-warm; eval-mode val dump FIX 12 Nov)"
+---
+> VERSION = "grpo_trainer v1.9-2W-warm 2027-01-01 (v1.8-2W-warm + options --charge-weak-attempts and --average-budget; without them the training is identical to v1.8-2W-warm)"
+> # v1.9 (1 Jan 2027, decided by Jonathan), the same changes as the HotpotQA trainer grpo_trainer_v19_budget.py:
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results.
+> #   --average-budget        the over-budget penalty is on the AVERAGE cost, not on each question: training, the average cost of
+> #                           the routes sampled in one update step decides whether the NEXT step's routes are charged their full
+> #                           cost; validation (choice of the checkpoint), objective = mean reward - max(0, mean cost / always strong - 1).
+> AVG_BUDGET = False   # v1.9: set in main() from --average-budget, before build_rows() is called
+163c170,172
+<                 rprime[rc + qc] = tokenF1(delivered, golds) - max(0.0, PATH[(rc, qc)] / C_SS - 1.0) - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA); over-budget guard is 0 on all four K = 1 paths
+---
+>                 over = 0.0 if AVG_BUDGET else max(0.0, PATH[(rc, qc)] / C_SS - 1.0)   # v1.9: with --average-budget there is no per-question over-budget term
+>                 rprime[rc + qc] = tokenF1(delivered, golds) - over - LAM * PATH[(rc, qc)] / C_SS   # v1.7: LAM = --lam (default LAMBDA)
+>                 rprime[rc + qc + "_cost"] = PATH[(rc, qc)] / C_SS   # v1.9: route cost as a fraction of always strong
+187a197,200
+>     ap.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts",
+>                     help="v1.9: charge the route strong retrieval -> strong answer with its two weak attempts too")
+>     ap.add_argument("--average-budget", action="store_true", dest="average_budget",
+>                     help="v1.9: over-budget penalty on the average cost (training step, validation), not per question")
+188a202
+>     global AVG_BUDGET; AVG_BUDGET = a.average_budget   # v1.9
+227a242,249
+>     if a.charge_weak_attempts:   # v1.9: the one route whose cost changes
+>         _k = COST_CONSTANTS
+>         _f = f if given else {"ret_weak": 1.0, "ret_strong": 1.0, "qa_weak": 1.0, "qa_strong": 1.0}
+>         PATH[("S", "S")] = (_k["COST_RET_W"] * _f["ret_weak"] + _k["COST_RET_S"] * _f["ret_strong"]
+>                             + _k["COST_QA_W_GIVEN_S"] * _f["qa_weak"] + _k["COST_QA_S_GIVEN_S"] * _f["qa_strong"])
+>     ROUTE_PCT = {PATHKEY[k]: round(100 * PATH[k] / C_SS, 2) for k in PATH}   # v1.9: the route costs the training uses
+>     print(json.dumps({"ROUTE_COSTS_USED": ROUTE_PCT, "charge_weak_attempts": a.charge_weak_attempts,
+>                       "average_budget": a.average_budget}), flush=True)
+324a347
+>         pen = max(0.0, tot_cost / n / C_SS - 1.0) if AVG_BUDGET else 0.0   # v1.9: over-budget penalty on the AVERAGE validation cost
+328c351,354
+<                 "mean_ret_pW": round(sum(pws) / len(pws), 4)}
+---
+>                 "mean_ret_pW": round(sum(pws) / len(pws), 4),
+>                 "val_cost_pct": round(100 * tot_cost / n / C_SS, 2),      # v1.9
+>                 "val_budget_penalty": round(pen, 4),                       # v1.9
+>                 "val_objective": round(tot_r / n - pen, 4)}                # v1.9: what the checkpoint is chosen on (= val_meanR_delivered without --average-budget)
+335a362
+>     over_budget, step_costs, n_over = 0.0, [], 0   # v1.9: 1.0 while the previous step's average sampled cost was above always strong
+353c380,381
+<                 draws.append((rc, qc, r["rp"][rc + qc]))
+---
+>                 draws.append((rc, qc, r["rp"][rc + qc] - over_budget * r["rp"][rc + qc + "_cost"]))   # v1.9: full cost charged while over budget
+>                 step_costs.append(r["rp"][rc + qc + "_cost"])
+380a409,412
+>                 if AVG_BUDGET and step_costs:   # v1.9: this step's average sampled cost decides the penalty of the next step
+>                     over_budget = 1.0 if sum(step_costs) / len(step_costs) > 1.0 else 0.0
+>                     n_over += int(over_budget)
+>                 step_costs = []
+386a419
+>                             "over_budget_steps": n_over,   # v1.9
+390,391c423,424
+<                     if ev["val_meanR_delivered"] > best_obj:   # checkpoint by THE OBJECTIVE
+<                         best_obj = ev["val_meanR_delivered"]
+---
+>                     if ev["val_objective"] > best_obj:   # checkpoint by THE OBJECTIVE (v1.9: with the average-budget penalty when that option is on)
+>                         best_obj = ev["val_objective"]
+430c463
+<                               f"delivered answer (tokenF1 - max(0, C_path/C_SS - 1) - {LAM}*C_path/C_SS), MEAN-BASELINE "
+---
+>                               f"delivered answer (tokenF1 - {'[over-budget penalty on the AVERAGE cost]' if a.average_budget else 'max(0, C_path/C_SS - 1)'} - {LAM}*C_path/C_SS), MEAN-BASELINE "
+439c472
+<                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": "max(0, C_path/C_SS - 1)", "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+---
+>                 "lambda": LAM, "lambda_default": LAMBDA, "over_budget_guard": ("average cost: training step (ACCUM x G sampled routes, applied to the next step), validation objective" if a.average_budget else "max(0, C_path/C_SS - 1)"), "beta": BETA, "c_ss": round(C_SS, 4), "G": a.G,
+441a475,476
+>                 "charge_weak_attempts": a.charge_weak_attempts, "average_budget": a.average_budget,   # v1.9
+>                 "route_cost_pct_of_always_strong_used": ROUTE_PCT, "over_budget_steps": n_over, "steps": step,   # v1.9
+
+################ hotpotqa/trainers/configb_reward_train_ret_price.py (2e85b7662f2f)  ->  hotpotqa/trainers/configb_reward_train_ret_price_v2.py (dee5b775c6fa)
+54a55,60
+> # ---- v2 (1 Jan 2027, decided by Jonathan): two options; without them this file trains exactly as the registered price trainer.
+> #   --lam                   the cost weight of the reward (default 0.10, the registered LAMBDA)
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results
+> _pp.add_argument("--lam", type=float, default=LAMBDA)
+> _pp.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts")
+55a62,64
+> LAMBDA = _pv.lam                                     # v2: the cost weight used everywhere below
+> assert 0 < LAMBDA <= 1.0, "the cost weight must be above 0 and at most 1"
+> CHARGE_WEAK = _pv.charge_weak_attempts               # v2
+68a78,79
+> if CHARGE_WEAK:                                      # v2: the one route whose cost changes
+>     PATH[("S", "S")] = tc["COST_RET_W"] + tc["COST_RET_S"] + tc["COST_QA_W_GIVEN_S"] + tc["COST_QA_S_GIVEN_S"]
+72c83,84
+< print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4)}), flush=True)
+---
+> print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4),
+>                   "cost_weight": LAMBDA, "charge_weak_attempts": CHARGE_WEAK}), flush=True)   # v2
+136a149,150
+>     ap.add_argument("--lam", type=float, default=0.10)                       # v2: read at the top of the file; declared here so that parse_args accepts it
+>     ap.add_argument("--charge-weak-attempts", action="store_true")         # v2: same
+233c247,248
+<                 "cost_by_price": PRICE_INFO, "base_model": MODEL, "warm_start": WARM_START,
+---
+>                 "cost_by_price": PRICE_INFO, "charge_weak_attempts": CHARGE_WEAK,   # v2
+>                  "base_model": MODEL, "warm_start": WARM_START,
+
+################ hotpotqa/trainers/configb_reward_train_qa_price.py (e9c2bab71c2e)  ->  hotpotqa/trainers/configb_reward_train_qa_price_v2.py (9c8368148a8a)
+56a57,62
+> # ---- v2 (1 Jan 2027, decided by Jonathan): two options; without them this file trains exactly as the registered price trainer.
+> #   --lam                   the cost weight of the reward (default 0.10, the registered LAMBDA)
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results
+> _pp.add_argument("--lam", type=float, default=LAMBDA)
+> _pp.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts")
+57a64,66
+> LAMBDA = _pv.lam                                     # v2: the cost weight used everywhere below
+> assert 0 < LAMBDA <= 1.0, "the cost weight must be above 0 and at most 1"
+> CHARGE_WEAK = _pv.charge_weak_attempts               # v2
+70a80,81
+> if CHARGE_WEAK:                                      # v2: the one route whose cost changes
+>     PATH[("S", "S")] = tc["COST_RET_W"] + tc["COST_RET_S"] + tc["COST_QA_W_GIVEN_S"] + tc["COST_QA_S_GIVEN_S"]
+74c85,86
+< print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4)}), flush=True)
+---
+> print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4),
+>                   "cost_weight": LAMBDA, "charge_weak_attempts": CHARGE_WEAK}), flush=True)   # v2
+137a150,151
+>     ap.add_argument("--lam", type=float, default=0.10)                       # v2: read at the top of the file; declared here so that parse_args accepts it
+>     ap.add_argument("--charge-weak-attempts", action="store_true")         # v2: same
+227c241,242
+<                 "cost_by_price": PRICE_INFO, "base_model": MODEL, "warm_start": WARM_START, "labels_file": LABELS,
+---
+>                 "cost_by_price": PRICE_INFO, "charge_weak_attempts": CHARGE_WEAK,   # v2
+>                  "base_model": MODEL, "warm_start": WARM_START, "labels_file": LABELS,
+
+################ twowiki/configb_reward_train_ret_2w_price.py (57676138ba26)  ->  twowiki/configb_reward_train_ret_2w_price_v2.py (1d109acef487)
+66a67,72
+> # ---- v2 (1 Jan 2027, decided by Jonathan): two options; without them this file trains exactly as the registered price trainer.
+> #   --lam                   the cost weight of the reward (default 0.10, the registered LAMBDA)
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results
+> _pp.add_argument("--lam", type=float, default=LAMBDA)
+> _pp.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts")
+67a74,76
+> LAMBDA = _pv.lam                                     # v2: the cost weight used everywhere below
+> assert 0 < LAMBDA <= 1.0, "the cost weight must be above 0 and at most 1"
+> CHARGE_WEAK = _pv.charge_weak_attempts               # v2
+80a90,91
+> if CHARGE_WEAK:                                      # v2: the one route whose cost changes
+>     PATH[("S", "S")] = tc["COST_RET_W"] + tc["COST_RET_S"] + tc["COST_QA_W_GIVEN_S"] + tc["COST_QA_S_GIVEN_S"]
+84c95,96
+< print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4)}), flush=True)
+---
+> print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4),
+>                   "cost_weight": LAMBDA, "charge_weak_attempts": CHARGE_WEAK}), flush=True)   # v2
+148a161,162
+>     ap.add_argument("--lam", type=float, default=0.10)                       # v2: read at the top of the file; declared here so that parse_args accepts it
+>     ap.add_argument("--charge-weak-attempts", action="store_true")         # v2: same
+245c259,260
+<                 "cost_by_price": PRICE_INFO, "base_model": MODEL, "warm_start": WARM_START,
+---
+>                 "cost_by_price": PRICE_INFO, "charge_weak_attempts": CHARGE_WEAK,   # v2
+>                  "base_model": MODEL, "warm_start": WARM_START,
+
+################ twowiki/configb_reward_train_qa_2w_price.py (ae4f8973414a)  ->  twowiki/configb_reward_train_qa_2w_price_v2.py (3307fe5d6534)
+68a69,74
+> # ---- v2 (1 Jan 2027, decided by Jonathan): two options; without them this file trains exactly as the registered price trainer.
+> #   --lam                   the cost weight of the reward (default 0.10, the registered LAMBDA)
+> #   --charge-weak-attempts  the route strong retrieval -> strong answer is charged with everything that ran on it
+> #                           (weak retrieval + strong retrieval + weak answer + strong answer), as in the reported results
+> _pp.add_argument("--lam", type=float, default=LAMBDA)
+> _pp.add_argument("--charge-weak-attempts", action="store_true", dest="charge_weak_attempts")
+69a76,78
+> LAMBDA = _pv.lam                                     # v2: the cost weight used everywhere below
+> assert 0 < LAMBDA <= 1.0, "the cost weight must be above 0 and at most 1"
+> CHARGE_WEAK = _pv.charge_weak_attempts               # v2
+82a92,93
+> if CHARGE_WEAK:                                      # v2: the one route whose cost changes
+>     PATH[("S", "S")] = tc["COST_RET_W"] + tc["COST_RET_S"] + tc["COST_QA_W_GIVEN_S"] + tc["COST_QA_S_GIVEN_S"]
+86c97,98
+< print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4)}), flush=True)
+---
+> print(json.dumps({"COST_BY_PRICE": True, **PRICE_INFO, "c_ss_price_units": round(C_SS, 4),
+>                   "cost_weight": LAMBDA, "charge_weak_attempts": CHARGE_WEAK}), flush=True)   # v2
+149a162,163
+>     ap.add_argument("--lam", type=float, default=0.10)                       # v2: read at the top of the file; declared here so that parse_args accepts it
+>     ap.add_argument("--charge-weak-attempts", action="store_true")         # v2: same
+239c253,254
+<                 "cost_by_price": PRICE_INFO, "base_model": MODEL, "warm_start": WARM_START, "labels_file": LABELS,
+---
+>                 "cost_by_price": PRICE_INFO, "charge_weak_attempts": CHARGE_WEAK,   # v2
+>                  "base_model": MODEL, "warm_start": WARM_START, "labels_file": LABELS,
+

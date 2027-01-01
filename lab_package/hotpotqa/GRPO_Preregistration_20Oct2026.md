@@ -656,3 +656,16 @@ What the reward pays (perfect router minus the restricted one), weight 0.10 / 0.
 - **Candidates proposed to Jonathan (not yet agreed):** 0.30 and 0.50 on both datasets, with 0.10 (corrected price list) as the reference point of the frontier.
 
 **1 Jan 2027 09:32 — DECISION (Jonathan, verbatim):** "recipe can be SFT, SFT + Reward, SFT + GRPO and GRPO as we did." The weight ablation covers the four recipes, as on 26 Dec (main row = the best on validation, the others in the ablation). SFT (label) is trained without a cost, so it does not depend on the weight: the existing router is one point. Run count put to him: three reward recipes × three weights × two datasets = 18 runs at one seed (an estimate of about one and a half days of GPU).
+
+**1 Jan 2027 09:33 — Jonathan (verbatim):** "I think we will do ablation study for weights. I am OK with 0.1 and between 0,3 and 0.5". Read as the weights 0.10, 0.30 and 0.50; put to him for confirmation (a fourth weight 0.40 would add six runs).
+**1 Jan 2027 — DRAFTS for his line-by-line validation, NOT registered for a run (no queue yet). Every file trains exactly as its registered parent when the new options are not given. All changed lines: `trainers/trainers_v19_and_v2_changes_01Jan.diff` (replaces `grpo_trainer_v18_to_v19_changes.diff`).**
+| Recipe | Dataset | File | sha | Parent (sha) | New options |
+|---|---|---|---|---|---|
+| GRPO (Reward) and SFT(Label) + GRPO(Reward) | HotpotQA | `trainers/grpo_trainer_v19_budget.py` | 24ef27534dbe | v1.8 (d048e94661d8) | `--charge-weak-attempts`, `--average-budget`; cost weight by the existing `--lam` |
+| GRPO (Reward) | 2Wiki | `twowiki/grpo_trainer_v19_2w_budget.py` | e99efcc2685a | v1.8-2W (e6828ac8b139) | same |
+| SFT(Label) + GRPO(Reward) | 2Wiki | `twowiki/grpo_trainer_v19_2w_budget_warm.py` | be8ac8cfacbf | v1.8-2W-warm (30fbf9a44cb2) | same |
+| SFT (label) + Reward, retrieval router | HotpotQA | `trainers/configb_reward_train_ret_price_v2.py` | dee5b775c6fa | 2e85b7662f2f | `--lam` (new here, default 0.10), `--charge-weak-attempts` |
+| SFT (label) + Reward, answering router | HotpotQA | `trainers/configb_reward_train_qa_price_v2.py` | 9c8368148a8a | e9c2bab71c2e | same |
+| SFT (label) + Reward, retrieval router | 2Wiki | `twowiki/configb_reward_train_ret_2w_price_v2.py` | 1d109acef487 | 57676138ba26 | same |
+| SFT (label) + Reward, answering router | 2Wiki | `twowiki/configb_reward_train_qa_2w_price_v2.py` | 3307fe5d6534 | ae4f8973414a | same |
+The SFT (label) + Reward trainers get no average-budget penalty (proposed 09:32; not yet confirmed by him). Not tested with a model here (no GPU in this workspace): each compiles; the smoke run on the lab is part of the three checks. Still to prepare: the queue, the held-out store (its gate repeats the route costs), and the selection criterion on validation to be fixed before launch.
