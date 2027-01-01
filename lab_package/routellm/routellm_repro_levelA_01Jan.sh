@@ -1,5 +1,5 @@
 #!/bin/bash
-# routellm_repro_levelA_01Jan.sh -- v1.0 DRAFT 2027-01-01 (for Jonathan's line-by-line validation)
+# routellm_repro_levelA_01Jan.sh -- v1.1 DRAFT 2027-01-01 (v1.0 + their command is started once per router) (for Jonathan's line-by-line validation)
 # Reproduction of RouteLLM on THEIR data, level A: their RELEASED routers (matrix factorization, SW ranking) on their
 # benchmarks with their stored answers of GPT-4 and Mixtral. Their method, their parameters, nothing tuned.
 # Our four datasets and RightRoute are not involved. The two ablation queues on the lab are not touched.
@@ -66,16 +66,23 @@ eval)
   [ "$(git -C "$SRC" rev-parse --short=7 HEAD)" = "$COMMIT" ] || { echo "REFUSING: their repository is not at $COMMIT"; exit 1; }
   [ -z "$(git -C "$SRC" status --porcelain --untracked-files=no)" ] || { echo "REFUSING: a file of their repository was changed"; exit 1; }
   [ -f ~/.openai_env ] || { echo "REFUSING: ~/.openai_env missing"; exit 1; }
-  D="$OUT/$(echo "$B" | tr - _)"; LOG="$D/their_evaluate.log"
-  [ -e "$LOG" ] && { echo "REFUSING: $LOG exists already"; exit 1; }
+  D="$OUT/$(echo "$B" | tr - _)"
   mkdir -p "$D" || exit 1
   set -a; . ~/.openai_env; set +a
-  echo "START $(date '+%F %T') | $B | routers mf sw_ranking | their command, their config.example.yaml | $PAR cores"
-  T0=$(date +%s)
-  ( cd "$SRC" && "$ENV/bin/python3" -m routellm.evals.evaluate --routers mf sw_ranking --benchmark "$B" --config config.example.yaml --parallel "$PAR" --output "$D" ) > "$LOG" 2>&1
-  RC=$?
-  echo "END   $(date '+%F %T') | their evaluation command ended with exit code $RC after $(( $(date +%s) - T0 )) seconds | log: $LOG"
-  echo "--- the last lines of their log:"; grep -v "it/s\]\|s/it\]" "$LOG" | tail -12
+  # v1.1: their command is started once per router, each time as a NEW process (first mf, then sw_ranking).
+  # Reason (MT Bench, 1 Jan 21:30): with both routers in one process, the main process first asks OpenAI for the
+  # matrix factorization embeddings and then splits into workers for SW ranking; one worker then waited for ever.
+  # Started separately, the SW ranking process has made no OpenAI request before it splits. Their package is unchanged.
+  for R in mf sw_ranking; do
+    LOG="$D/their_evaluate_$R.log"
+    [ -e "$LOG" ] && { echo "REFUSING: $LOG exists already"; exit 1; }
+    echo "START $(date '+%F %T') | $B | router $R | their command, their config.example.yaml | $PAR cores"
+    T0=$(date +%s)
+    ( cd "$SRC" && "$ENV/bin/python3" -m routellm.evals.evaluate --routers "$R" --benchmark "$B" --config config.example.yaml --parallel "$PAR" --output "$D" ) > "$LOG" 2>&1
+    RC=$?
+    echo "END   $(date '+%F %T') | router $R | their evaluation command ended with exit code $RC after $(( $(date +%s) - T0 )) seconds | log: $LOG"
+    echo "--- the last lines of their log:"; tr '\r' '\n' < "$LOG" | grep -vE "::::|it/s|s/it|^ *$" | tail -6 | cut -c1-220
+  done
   echo "--- our measures from their stored scores:"
   ( cd "$SRC" && "$ENV/bin/python3" "$METRICS" "$B" "$D" ) 2>&1 | grep -v -i "warning"
   ;;
