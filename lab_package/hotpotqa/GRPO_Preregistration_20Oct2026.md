@@ -606,3 +606,5 @@ Predictions: C1 kind C is 10 to 23 % of the HotpotQA validation questions and 15
 3. If the strong model is expected to fail too, the router keeps the weak result, so no budget is wasted because the strong model will not be executed.
 4. So on many questions where the weak model fails, the router should still not escalate.
 His statement of 09:09 on how the router learns it: "the router knows when strong model fails because we have the label during training. But, I expect the trained router will behave this way during the run time".
+
+**1 Jan 2027 09:12 — three checks of `routing_concept_check_01Jan.py` on the lab (run by Jonathan, commit 85fca9a, branch jonathan): all passed.** Hash: script 24e991d4d38d, HotpotQA trainer d048e94661d8, 2Wiki trainer e6828ac8b139, each as registered. Dry run: compiles; the saved validation scores of all 14 routers found with the expected line counts (HotpotQA 1,110 and 2,220; 2Wiki 400 and 800). Guard: 0 lines open a file for writing; GPU turned off in the script; result file does not exist yet. Not yet run.
