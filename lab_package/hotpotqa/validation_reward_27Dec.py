@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-# validation_reward_27Dec.py -- v1.0 DRAFT 2026-12-27 (for Jonathan's line-by-line validation)
+# validation_reward_27Dec.py -- v1.1 DRAFT 2027-01-01 (for Jonathan's line-by-line validation)
+# v1.1 = v1.0 of 27 Dec (sha 56bcce99cf8b, never run) with ONE addition: after the table with the cost the trainers used,
+#   a second table with the cost AS REPORTED. The only difference between the two: the route strong retrieval -> strong
+#   answer is charged as always strong in training (no weak attempt), and with its two weak attempts in the reported
+#   results (weak retrieval + strong retrieval + weak answer + strong answer). The other three routes are the same in both.
+#   The reward formula is the trainer's in both tables; only that one route cost changes. Why: on 2Wiki (read 27 Dec) the
+#   recipe with the highest training reward costs more than always strong as reported.
 # READ-ONLY. No model is loaded, no GPU is used, nothing is written, and the held-out test is not touched.
 # Purpose (decided 26 Dec): the recipe of the main results is chosen among four recipes on the VALIDATION reward. The two
 # GRPO recipes print that reward at the end of training; SFT (label) and SFT (label) + Reward do not. This script computes
@@ -55,41 +61,49 @@ pct = [round(100 * T.PATH[k] / T.C_SS, 2) for k in (("W", "W"), ("W", "S"), ("S"
 print(f"route costs by token price, % of always strong: {pct} | always strong {T.C_SS:.2f} units | cost weight {T.LAM}")
 assert pct == [22.38, 32.01, 112.75, 100.0], pct
 
-rows = T.build_rows(json.load(open(T.DATA)))["val"]
-print(f"validation questions: {len(rows)} (expect {C['nval']})"); assert len(rows) == C["nval"]
-RP = {r["idx"]: r["rp"] for r in rows}
-for k, nm in (("WW", "always weak"), ("WS", "weak retrieval, strong answer"), ("SW", "strong retrieval, weak answer"), ("SS", "always strong")):
-    print(f"FIXED | {nm} | reward {sum(RP[i][k] for i in RP) / len(RP):.4f} | lenient accuracy {100 * sum(RP[i][k + '_len'] for i in RP) / len(RP):.2f} % | route cost {T.PATH[(k[0], k[1])]:.1f}")
+DATA = json.load(open(T.DATA))
+for ACC in ("training", "reported"):
+    if ACC == "reported":      # the one change: charge the two weak attempts on the route strong retrieval -> strong answer
+        T.PATH[("S", "S")] = c["RET_W"] + c["RET_S"] + c["QA_W_GIVEN_S"] + c["QA_S_GIVEN_S"]
+    print(f"===== cost accounting: {ACC} | route costs, % of always strong: {[round(100 * T.PATH[k] / T.C_SS, 2) for k in (('W', 'W'), ('W', 'S'), ('S', 'W'), ('S', 'S'))]}")
+    rows = T.build_rows(DATA)["val"]
+    print(f"validation questions: {len(rows)} (expect {C['nval']})"); assert len(rows) == C["nval"]
+    RP = {r["idx"]: r["rp"] for r in rows}
+    for k, nm in (("WW", "every question on the route weak retrieval, weak answer"), ("WS", "weak retrieval, strong answer"), ("SW", "strong retrieval, weak answer"), ("SS", "strong retrieval, strong answer")):
+        print(f"FIXED | {nm} | reward {sum(RP[i][k] for i in RP) / len(RP):.4f} | lenient accuracy {100 * sum(RP[i][k + '_len'] for i in RP) / len(RP):.2f} % | route cost {T.PATH[(k[0], k[1])]:.1f}")
 
 
-def scores(path):
-    return [json.loads(l) for l in open(path)]
+    def scores(path):
+        return [json.loads(l) for l in open(path)]
 
 
-print("VALIDATION | recipe | reward | lenient accuracy % | mean route cost | weak model chosen for retrieval % | weak answer kept %")
-for name, kind, d1, d2 in C["pairs"]:
-    R = C["runs"]
-    fr, fq = (os.path.join(R, d1, "ret_val_scores.jsonl"), os.path.join(R, d1, "qa_val_scores.jsonl")) if kind == "grpo" else \
-             (os.path.join(R, d1, "val_scores.jsonl"), os.path.join(R, d2, "val_scores.jsonl"))
-    if not (os.path.exists(fr) and os.path.exists(fq)):
-        print(f"VALIDATION | {name} | no saved validation scores ({fr if not os.path.exists(fr) else fq})"); continue
-    ret = {r["idx"]: r["pW"] for r in scores(fr)}; qa = {(r["idx"], r.get("ret_choice")): r["pW"] for r in scores(fq)}
-    tot = acc = cost = wret = wans = 0.0; missing = 0
-    for i in RP:
-        if i not in ret: missing += 1; continue
-        rc = "W" if ret[i] > 0.5 else "S"                       # the trainer's rule in evaluate()
-        if (i, rc) not in qa: missing += 1; continue
-        qc = "W" if qa[(i, rc)] > 0.5 else "S"
-        tot += RP[i][rc + qc]; acc += RP[i][rc + qc + "_len"]; cost += T.PATH[(rc, qc)]; wret += rc == "W"; wans += qc == "W"
-    n = len(RP) - missing
-    if missing:
-        print(f"VALIDATION | {name} | INCOMPLETE: {missing} of {len(RP)} validation questions have no saved score for the route taken; figures on the other {n}:")
-    line = f"VALIDATION | {name} | {tot / n:.4f} | {100 * acc / n:.2f} | {cost / n:.1f} | {100 * wret / n:.1f} | {100 * wans / n:.1f}"
-    if kind == "grpo":
-        fin = json.load(open(os.path.join(R, d1, "manifest.json")))["final_fullval"]
-        ok = abs(tot / n - fin["val_meanR_delivered"]) < 0.0006 and abs(acc / n - fin["val_lenient_acc"]) < 0.0006 and abs(cost / n - fin["val_mean_cost"]) < 0.15
-        line += f" | manifest {fin['val_meanR_delivered']} / {100 * fin['val_lenient_acc']:.2f} / {fin['val_mean_cost']}: {'reproduced' if ok else 'NOT REPRODUCED'}"
-        print(line); assert ok and not missing, "the trainer's final evaluation is not reproduced: the figures of this script cannot be used"
-    else:
-        print(line)
+    print("VALIDATION | recipe | reward | lenient accuracy % | mean route cost | weak model chosen for retrieval % | weak answer kept %")
+    for name, kind, d1, d2 in C["pairs"]:
+        R = C["runs"]
+        fr, fq = (os.path.join(R, d1, "ret_val_scores.jsonl"), os.path.join(R, d1, "qa_val_scores.jsonl")) if kind == "grpo" else \
+                 (os.path.join(R, d1, "val_scores.jsonl"), os.path.join(R, d2, "val_scores.jsonl"))
+        if not (os.path.exists(fr) and os.path.exists(fq)):
+            print(f"VALIDATION | {name} | no saved validation scores ({fr if not os.path.exists(fr) else fq})"); continue
+        ret = {r["idx"]: r["pW"] for r in scores(fr)}; qa = {(r["idx"], r.get("ret_choice")): r["pW"] for r in scores(fq)}
+        tot = acc = cost = wret = wans = 0.0; missing = 0
+        for i in RP:
+            if i not in ret: missing += 1; continue
+            rc = "W" if ret[i] > 0.5 else "S"                       # the trainer's rule in evaluate()
+            if (i, rc) not in qa: missing += 1; continue
+            qc = "W" if qa[(i, rc)] > 0.5 else "S"
+            tot += RP[i][rc + qc]; acc += RP[i][rc + qc + "_len"]; cost += T.PATH[(rc, qc)]; wret += rc == "W"; wans += qc == "W"
+        n = len(RP) - missing
+        if missing:
+            print(f"VALIDATION | {name} | INCOMPLETE: {missing} of {len(RP)} validation questions have no saved score for the route taken; figures on the other {n}:")
+        line = f"VALIDATION | {name} | {tot / n:.4f} | {100 * acc / n:.2f} | {cost / n:.1f} | {100 * wret / n:.1f} | {100 * wans / n:.1f}"
+        if kind == "grpo":
+            fin = json.load(open(os.path.join(R, d1, "manifest.json")))["final_fullval"]
+            ok = abs(tot / n - fin["val_meanR_delivered"]) < 0.0006 and abs(acc / n - fin["val_lenient_acc"]) < 0.0006 and abs(cost / n - fin["val_mean_cost"]) < 0.15
+            if ACC == "training":      # the check: the trainer's own final evaluation must be reproduced
+                line += f" | manifest {fin['val_meanR_delivered']} / {100 * fin['val_lenient_acc']:.2f} / {fin['val_mean_cost']}: {'reproduced' if ok else 'NOT REPRODUCED'}"
+                print(line); assert ok and not missing, "the trainer's final evaluation is not reproduced: the figures of this script cannot be used"
+            else:
+                print(line)
+        else:
+            print(line)
 print("done: read-only, nothing written")
