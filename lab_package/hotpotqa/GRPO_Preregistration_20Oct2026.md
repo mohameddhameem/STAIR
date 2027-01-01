@@ -669,3 +669,12 @@ What the reward pays (perfect router minus the restricted one), weight 0.10 / 0.
 | SFT (label) + Reward, retrieval router | 2Wiki | `twowiki/configb_reward_train_ret_2w_price_v2.py` | 1d109acef487 | 57676138ba26 | same |
 | SFT (label) + Reward, answering router | 2Wiki | `twowiki/configb_reward_train_qa_2w_price_v2.py` | 3307fe5d6534 | ae4f8973414a | same |
 The SFT (label) + Reward trainers get no average-budget penalty (proposed 09:32; not yet confirmed by him). Not tested with a model here (no GPU in this workspace): each compiles; the smoke run on the lab is part of the three checks. Still to prepare: the queue, the held-out store (its gate repeats the route costs), and the selection criterion on validation to be fixed before launch.
+
+**1 Jan 2027 09:35 — Jonathan:** "let's do thee checks before we run."
+## 1 Jan 2027 — REGISTERED for Jonathan's validation, before any run: the cost-weight ablation queue `weight_ablation_queue_01Jan.sh`
+sha: see the commit that adds this entry (printed to him with the check command). Modes `check` (no GPU, nothing trained) and `run` (tmux `weightablation`).
+- Trainers: the seven files of the table above (v1.9 GRPO trainers, v2 SFT (label) + Reward trainers), hash-checked by the queue.
+- Runs: 2Wiki then HotpotQA; cost weights 0.30, 0.50, 0.10 in that order; per weight: SFT (label) + Reward (retrieval router, answering router; `--lam W --charge-weak-attempts`), SFT(Label) + GRPO(Reward) (3 epochs, SFT router prompt) and GRPO (Reward) (fresh adapter, 6 epochs, objective prompt), both with `--lam W --charge-weak-attempts --average-budget`; seed 17; Together AI token prices; G 8. 24 trainings = 18 runs. Folders `ablation_w030_…`, `ablation_w050_…`, `ablation_w010_…` under the dataset's run folder. Finished trainings are skipped, so the queue can be started again.
+- Built-in checks in `run`: hashes; smoke before each GRPO training with the route costs 22.38 / 32.01 / 112.75 / 122.38 and both options on; warm start or fresh adapter as intended; the cost weight in each log and manifest.
+- Validation only; the held-out test is not touched.
+- NOT YET FIXED, required before launch: the selection rule on validation (proposed: lowest validation cost among the settings whose validation accuracy is within 1 point of always strong), the confirmation of the three weights, and the predictions.
