@@ -703,3 +703,13 @@ Noted before further results: the selection rule of 09:39 has no fallback for a 
 **1 Jan 2027 15:52 — three checks of the held-out store scripts for the ablation (run by Jonathan, commit c15e3d5, branch jonathan): passed as far as they can be run today.** Hash: HotpotQA store bf1ab4adfb1f, 2Wiki store 3e0ad419bf14, as registered. Dry run: both compile; the 2Wiki script's dry mode ran for the two 2Wiki routers trained so far (`reward_w030_s17`: 400 and 800 saved validation rows; `sftgrpo_w030_s17`: the manifest's final evaluation 55.75 % / cost 50.96 % / price factors as registered), output files not existing, nothing written. The HotpotQA script's dry mode could NOT be exercised: no HotpotQA ablation router is trained yet; to repeat when the first one is. Guard: neither new output folder exists. No held-out read done.
 
 **1 Jan 2027 15:54 — DECISION (Jonathan, verbatim): "I agree that we use validation data for selection and held-out data for ablation study."** The selection of the cost weight and recipe uses validation only; the selected setting per dataset is written in this log before any held-out read; then every ablation router is read once on the held-out test and the ablation (accuracy–cost frontier) is reported on held-out data with the validation-selected point marked; the selected point is reported even if another setting is better on the held-out test. Still open: the selection measure (option A or B of 15:53) and the cost-weight ablation on MedAgentBench.
+
+**1 Jan 2027 15:55 — DECISION (Jonathan: "A"): THE SELECTION MEASURE, fixed with three of the 24 ablation trainings finished (one result seen, see 15:51).**
+Selected setting per dataset = the highest ACCURACY GAIN OVER MIXING on validation, with no further condition.
+- Gain = the setting's validation accuracy − the accuracy of the straight line between always weak and always strong at the setting's cost.
+- Accuracy: the lenient verdict on the validation questions, rule "weak if the router's probability is above 0.5" (exact match on MedAgentBench if it is ablated).
+- Cost: as reported (everything that ran is charged), by Together AI token price, % of always strong, without the router's own cost (the router runs on every question in every setting).
+- The two ends of the line: always weak = weak retrieval → weak answer; always strong = the strong model at both stages with no weak attempt, 100 %.
+- Candidates: the nine trained settings (three reward recipes × cost weights 0.10, 0.30, 0.50, seed 17) and SFT (label).
+- Tie: the higher accuracy. Then three seeds at the selected setting only.
+- The whole frontier is reported beside the selected point (decision of 09:28); held-out reads only after the selection is written here (decision of 15:54).
